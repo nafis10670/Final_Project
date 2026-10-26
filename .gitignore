@@ -181,3 +181,8 @@ cython_debug/
 .cursorindexingignore
 
 CLAUDE.md
+.DS_Store
+docs/contribution_log.md
+docs/decisions.md
+docs/GAIVI Manual.pdf
+docs/project_explanation.md

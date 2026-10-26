@@ -1,0 +1,75 @@
+# Frozen semester defaults (CLAUDE.md Sections 5.3 and 5.4).
+# Experiment configs in configs/semester/ set `base: ../base.yaml` and override only what they change.
+# Values marked PENDING wait for a decision from Nafis; see docs/decisions.md.
+
+scope: semester
+
+model:
+  name: Qwen/Qwen2.5-0.5B-Instruct
+  revision: null            # TODO: pin the Hugging Face commit after the first download
+
+data:
+  dataset: HuggingFaceH4/ultrafeedback_binarized
+  train_split: train_prefs
+  eval_split: test_prefs
+  subset_size: 10000
+  val_size: 500
+  data_seed: 1234
+  train_subset_ids: data/train_subset_ids.json
+  val_ids: data/val_ids.json
+  eval_prompts: data/eval_prompts.jsonl
+
+treatment:
+  type: lora                # lora | full
+  lora:
+    r: 16
+    alpha: null             # resolved to alpha_over_r * r by loradiv.utils.resolve_config
+    alpha_over_r: 2
+    dropout: 0.0
+    target_modules: all-linear
+
+training:
+  algorithm: dpo
+  beta: 0.1
+  epochs: 2
+  effective_batch_size: 32
+  per_device_batch_size: null   # set after the memory measurement in the smoke-test step
+  learning_rate: null           # set by LR tuning (Section 5.3)
+  max_length: 1024
+  max_prompt_length: 512
+  precision: bf16
+  n_checkpoints: 6
+  seed: 0
+
+generation:
+  backend: vllm             # vllm | hf
+  n_samples: 16
+  temperature: 1.0
+  top_p: 1.0
+  top_k: null               # disabled; generate.py maps this to each backend's "off" value
+  repetition_penalty: 1.0
+  max_new_tokens: 1024
+
+logprobs:
+  batch_size: 8
+  forward_dtype: bfloat16   # log_softmax always runs in float32
+
+reward:
+  model: Skywork/Skywork-Reward-V2-Llama-3.1-8B
+  revision: null            # TODO: pin
+  win_rate_tie_value: null  # PENDING: 0.5 or 0.0
+
+embeddings:
+  model: sentence-transformers/all-mpnet-base-v2
+  revision: null            # TODO: pin
+
+diversity:
+  metrics: [cosine_distance_v1, vendi_v1]   # PENDING: lexical metric (distinct-n and/or EAD)
+  primary: null                             # PENDING: metric that the equivalence margin delta applies to
+
+bootstrap:
+  n_resamples: 1000
+  seed: 0
+
+paths:
+  runs_dir: null            # resolved from the LORADIV_RUNS_DIR environment variable
