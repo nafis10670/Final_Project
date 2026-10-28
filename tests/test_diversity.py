@@ -3,7 +3,8 @@
 import numpy as np
 import pytest
 
-from loradiv.diversity import METRICS, mean_pairwise_cosine_distance, vendi_score
+from loradiv.diversity import (METRICS, across_input, compute_metric, distinct1, distinct2, ead, ead_single_n,
+                               kirk_words, mean_pairwise_cosine_distance, quality_conditioned, vendi_score)
 
 
 def test_registry_ids():
@@ -60,3 +61,62 @@ def test_small_inputs():
 def test_zero_embedding_raises():
     with pytest.raises(ValueError):
         vendi_score(np.zeros((2, 3)))
+
+
+# ---------------------------------------------------------------- lexical metrics
+
+def test_kirk_words_with_newline_fix():
+    assert kirk_words("The end.\nStart  again.") == ["The", "end", "Start", "again"]
+    assert kirk_words("") == []
+
+
+def test_distinct_n_toy_strings():
+    texts = ["a b a", "a b c"]
+    # unigrams: a b a a b c -> 3 unique / 6 total; bigrams: (a b)(b a)(a b)(b c) -> 3 unique / 4 total
+    assert distinct1(texts) == pytest.approx(3 / 6)
+    assert distinct2(texts) == pytest.approx(3 / 4)
+    assert np.isnan(distinct2(["a", "b"]))  # no bigrams at all
+
+
+def test_ngrams_do_not_cross_samples():
+    # "x y" + "z" pooled must not produce the bigram (y z).
+    assert distinct2(["x y", "z w"]) == pytest.approx(2 / 2)
+
+
+def test_ead_formula_and_limits():
+    texts = ["a b c d"]
+    v = 50257
+    expected = 4 / (v * (1 - ((v - 1) / v) ** 4))
+    assert ead_single_n(texts, 1) == pytest.approx(expected)
+    # For C much smaller than V, EAD is about distinct-n.
+    assert ead_single_n(texts, 1) == pytest.approx(1.0, rel=1e-3)
+    assert ead_single_n(["a"], 2) == 0.0
+
+
+def test_ead_lower_for_repetitive_samples():
+    varied = ["the cat sat on the mat", "a dog ran in the park", "birds sing at dawn"]
+    repeated = ["the cat sat on the mat"] * 3
+    assert ead(varied) > ead(repeated)
+
+
+def test_compute_metric_dispatch():
+    assert compute_metric("distinct1_v1", texts=["a b"]) == 1.0
+    assert compute_metric("vendi_v1", embeddings=np.eye(3)) == pytest.approx(3.0)
+
+
+def test_across_input():
+    # 3 prompts x 2 samples. Sample 0 is identical across prompts, sample 1 is fully distinct.
+    emb = np.zeros((3, 2, 3))
+    emb[:, 0, 0] = 1.0
+    emb[:, 1, :] = np.eye(3)
+    assert across_input("vendi_v1", emb_by_prompt=emb) == pytest.approx((1.0 + 3.0) / 2)
+    texts = [["same", "a"], ["same", "b"], ["same", "c"]]
+    assert across_input("distinct1_v1", texts_by_prompt=texts) == pytest.approx((1 / 3 + 1.0) / 2)
+
+
+def test_quality_conditioned():
+    texts = ["a", "b", "c", "a"]
+    rewards = [1.0, 0.0, 2.0, 3.0]
+    # tau = 1.0 keeps "a", "c", "a" -> distinct-1 = 2/3
+    assert quality_conditioned("distinct1_v1", rewards, 1.0, texts=texts) == pytest.approx(2 / 3)
+    assert np.isnan(quality_conditioned("distinct1_v1", rewards, 2.5, texts=texts))  # only 1 passes

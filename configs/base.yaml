@@ -1,15 +1,16 @@
-# Frozen semester defaults (CLAUDE.md Sections 5.3 and 5.4).
+# Frozen semester defaults (CLAUDE.md Sections 5.3 and 5.4; decisions in docs/decisions.md).
 # Experiment configs in configs/semester/ set `base: ../base.yaml` and override only what they change.
-# Values marked PENDING wait for a decision from Nafis; see docs/decisions.md.
 
 scope: semester
 
 model:
   name: Qwen/Qwen2.5-0.5B-Instruct
   revision: null            # TODO: pin the Hugging Face commit after the first download
+  # D24: prompts are one user turn; the Qwen2.5 template adds its default system message.
 
 data:
   dataset: HuggingFaceH4/ultrafeedback_binarized
+  dataset_revision: 3949bf5f8c17c394422ccfab0c31ea9c20bdeb85
   train_split: train_prefs
   eval_split: test_prefs
   subset_size: 10000
@@ -18,6 +19,20 @@ data:
   train_subset_ids: data/train_subset_ids.json
   val_ids: data/val_ids.json
   eval_prompts: data/eval_prompts.jsonl
+  noveltybench:
+    dataset: yimingzhang/novelty-bench
+    revision: 8d78adfc3896716724c6d8a8ad202bc77b8e3dff
+    split: curated
+  uf_eval:                  # D20
+    n_candidates: 250
+    n_select: 100
+    candidates_file: data/uf_eval_candidates.jsonl   # Nafis sets "accept" to true or false per row
+    keywords: [write, story, stories, poem, poems, poetry, haiku, song, lyrics, imagine, describe,
+               brainstorm, invent, compose, creative, fiction, tale, narrative, dialogue, character,
+               scene, slogan, ideas, names]
+  leakage:                  # D19
+    embedding_threshold: 0.9
+    report_file: data/leakage_report.json
 
 treatment:
   type: lora                # lora | full
@@ -35,6 +50,12 @@ training:
   effective_batch_size: 32
   per_device_batch_size: null   # set after the memory measurement in the smoke-test step
   learning_rate: null           # set by LR tuning (Section 5.3)
+  optimizer: adamw_torch        # D17
+  lr_scheduler: cosine
+  warmup_ratio: 0.1
+  weight_decay: 0.0
+  max_grad_norm: 1.0
+  stop_fraction: 1.0            # D18: LR-tuning runs set 0.25 and keep the full-length schedule
   max_length: 1024
   max_prompt_length: 512
   precision: bf16
@@ -43,6 +64,7 @@ training:
 
 generation:
   backend: vllm             # vllm | hf
+  python: null              # Python of a separate vLLM environment, if any; null = the same interpreter
   n_samples: 16
   temperature: 1.0
   top_p: 1.0
@@ -56,16 +78,22 @@ logprobs:
 
 reward:
   model: Skywork/Skywork-Reward-V2-Llama-3.1-8B
-  revision: null            # TODO: pin
-  win_rate_tie_value: null  # PENDING: 0.5 or 0.0
+  revision: cba2f842f3f1af2f1b2f0d35e794d789976390c5
+  small_model: Skywork/Skywork-Reward-V2-Qwen3-0.6B   # D22: smoke test and 2-hour fallback only
+  output_dtype: float32     # D7
+  win_rate_tie_value: 0.5   # D7
 
 embeddings:
   model: sentence-transformers/all-mpnet-base-v2
   revision: null            # TODO: pin
 
 diversity:
-  metrics: [cosine_distance_v1, vendi_v1]   # PENDING: lexical metric (distinct-n and/or EAD)
-  primary: null                             # PENDING: metric that the equivalence margin delta applies to
+  # All metrics are computed for every checkpoint. The primary one is chosen after the pilot (D8)
+  # and recorded in configs/analysis.yaml, not here.
+  per_input: [cosine_distance_v1, vendi_v1, ead_v1, distinct1_v1, distinct2_v1]
+  across_input: [cosine_distance_v1, vendi_v1]   # D13
+  ead_vocab_size: 50257     # D9, D14 (Kirk et al.)
+  ead_n_max: 5
 
 bootstrap:
   n_resamples: 1000

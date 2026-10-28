@@ -1,0 +1,277 @@
+"""DPO training with TRL: LoRA or full fine-tuning, SIGTERM-safe, resumable (CLAUDE.md Sections 5.3, 6.1).
+
+Command line:
+    python -m loradiv.train --config configs/semester/<experiment>.yaml [--allow-dirty]
+
+What it does:
+  1. Resolves the config and its run ID; refuses a dirty git tree (rule 3.4) unless --allow-dirty
+     (smoke test only; recorded in provenance.json).
+  2. Creates the run directory (or resumes it if it exists and is unfinished) and writes config.yaml,
+     provenance.json, scope.txt, and a row in runs/index.csv.
+  3. Builds the training and validation pairs from the saved ID files, as one-user-turn conversations
+     (TRL applies the Qwen chat template, which adds the default system message; D24).
+  4. Trains with TRL's DPOTrainer. Checkpoints are saved at n_checkpoints evenly spaced planned steps,
+     each followed by a held-out DPO evaluation. If stop_fraction < 1 (LR tuning, D18), training stops
+     at that fraction of the full-length schedule, with one evaluation there.
+  5. On SIGTERM, saves a resumable checkpoint and exits. Re-running the same command resumes.
+
+Precision (D25): weights and optimizer state are fp32; forward and backward run under bf16 autocast.
+Pure bf16 weights would round away the very small updates of full fine-tuning (LR around 1e-7).
+Saved full fine-tuning checkpoints are converted to bf16 once a newer checkpoint exists (only the
+latest keeps fp32 weights and optimizer state, for resuming), following CLAUDE.md Section 4.4.
+"""
+
+import argparse
+import json
+import math
+import os
+import signal
+from datetime import datetime, timezone
+from pathlib import Path
+
+import yaml
+
+from loradiv.utils import (atomic_write_json, atomic_write_text, collect_provenance, git_is_dirty, load_config,
+                           make_run_id, resolve_config, update_index)
+
+
+# ---------------------------------------------------------------- plan
+
+def run_prefix(cfg):
+    """Readable run-name prefix, for example r16_b0.1_s0 or full_b0.1_s0 (lrtune_ prefix for LR tuning)."""
+    t = cfg["treatment"]
+    kind = "full" if t["type"] == "full" else f"r{t['lora']['r']}"
+    prefix = f"{kind}_b{cfg['training']['beta']}_s{cfg['training']['seed']}"
+    return ("lrtune_" + prefix) if cfg["training"]["stop_fraction"] < 1.0 else prefix
+
+
+def planned_steps(max_steps, n_checkpoints, stop_fraction):
+    """Steps at which to save and evaluate.
+
+    Full runs: n_checkpoints evenly spaced steps ending at max_steps, e.g. 626 steps and 6 checkpoints
+    give [104, 209, 313, 417, 522, 626]. LR-tuning runs: only the stop step, ceil(stop_fraction * max_steps).
+    Returns (save_steps, eval_steps, stop_step).
+    """
+    stop_step = max_steps if stop_fraction >= 1.0 else math.ceil(stop_fraction * max_steps)
+    save_steps = [round(k * max_steps / n_checkpoints) for k in range(1, n_checkpoints + 1)]
+    save_steps = [s for s in save_steps if s <= stop_step]
+    eval_steps = sorted(set(save_steps) | {stop_step})
+    return save_steps, eval_steps, stop_step
+
+
+# ---------------------------------------------------------------- data
+
+def build_pairs(rows_by_id, ids):
+    """TRL conversational preference format: prompt as one user turn, chosen/rejected as one assistant turn."""
+    out = []
+    for pid in ids:
+        row = rows_by_id[pid]
+        if len(row["chosen"]) != 2 or row["chosen"][1]["role"] != "assistant":
+            raise ValueError(f"{pid}: expected exactly one user and one assistant turn")
+        out.append({"prompt": [{"role": "user", "content": row["prompt"]}],
+                    "chosen": [row["chosen"][1]], "rejected": [row["rejected"][1]]})
+    return out
+
+
+def load_pairs(cfg):
+    """Training and validation pairs from the saved ID files (data/train_subset_ids.json, data/val_ids.json)."""
+    from datasets import Dataset, load_dataset
+    d = cfg["data"]
+    rows = load_dataset(d["dataset"], split=d["train_split"], revision=d["dataset_revision"])
+    rows_by_id = {r["prompt_id"]: r for r in rows}
+    ids = {}
+    for name, path in (("train", d["train_subset_ids"]), ("val", d["val_ids"])):
+        with open(path) as f:
+            ids[name] = json.load(f)["ids"]
+    if "max_train_pairs" in d:  # smoke test and 2-hour fallback use a prefix of the subset
+        ids["train"] = ids["train"][:d["max_train_pairs"]]
+        ids["val"] = ids["val"][:d.get("max_val_pairs", len(ids["val"]))]
+    return (Dataset.from_list(build_pairs(rows_by_id, ids["train"])),
+            Dataset.from_list(build_pairs(rows_by_id, ids["val"])))
+
+
+# ---------------------------------------------------------------- checkpoint housekeeping
+
+def checkpoint_dirs(output_dir):
+    """Existing checkpoint-<step> directories, sorted by step."""
+    dirs = [p for p in Path(output_dir).glob("checkpoint-*") if p.name.split("-")[-1].isdigit()]
+    return sorted(dirs, key=lambda p: int(p.name.split("-")[-1]))
+
+
+def slim_checkpoint(ckpt_dir, full_finetune):
+    """Drop resume-only state from a checkpoint that is no longer the latest (CLAUDE.md Section 4.4):
+    delete optimizer.pt, and for full fine-tuning rewrite the weights in bf16. Model weights are kept."""
+    import torch
+    from safetensors.torch import load_file, save_file
+    opt = Path(ckpt_dir) / "optimizer.pt"
+    if opt.exists():
+        opt.unlink()
+    if full_finetune:
+        for f in Path(ckpt_dir).glob("model*.safetensors"):
+            tensors = load_file(str(f))
+            if any(t.dtype == torch.float32 for t in tensors.values()):
+                save_file({k: v.to(torch.bfloat16) if v.dtype == torch.float32 else v for k, v in tensors.items()},
+                          str(f) + ".tmp", metadata={"format": "pt"})
+                os.replace(str(f) + ".tmp", f)
+
+
+# ---------------------------------------------------------------- callbacks
+
+def make_callback(run_dir, n_checkpoints, stop_fraction, full_finetune):
+    """A TrainerCallback that controls saving, evaluation, stopping, SIGTERM, and the JSONL logs.
+
+    The plan of save and eval steps is computed in on_train_begin from the trainer's own full-length
+    step count (state.max_steps), and written to planned_steps.json.
+    """
+    import torch
+    from transformers import TrainerCallback
+
+    class RunCallback(TrainerCallback):
+        def __init__(self):
+            self.sigterm = False
+            self.save_steps, self.eval_steps, self.stop_step = [], [], None
+            signal.signal(signal.SIGTERM, self._on_sigterm)
+
+        def _on_sigterm(self, signum, frame):
+            print("SIGTERM received: saving a checkpoint and stopping", flush=True)
+            self.sigterm = True
+
+        def on_train_begin(self, args, state, control, **kwargs):
+            self.save_steps, self.eval_steps, self.stop_step = planned_steps(state.max_steps, n_checkpoints,
+                                                                             stop_fraction)
+            atomic_write_json(Path(run_dir) / "planned_steps.json",
+                              {"max_steps": state.max_steps, "save_steps": self.save_steps,
+                               "eval_steps": self.eval_steps, "stop_step": self.stop_step})
+
+        def on_step_end(self, args, state, control, **kwargs):
+            step = state.global_step
+            if step in self.save_steps:
+                control.should_save = True
+            if step in self.eval_steps:
+                control.should_evaluate = True
+            if step >= self.stop_step:
+                control.should_training_stop = True
+            if self.sigterm:
+                control.should_save = True
+                control.should_training_stop = True
+            return control
+
+        def on_save(self, args, state, control, **kwargs):
+            for old in checkpoint_dirs(args.output_dir)[:-1]:
+                slim_checkpoint(old, full_finetune)
+
+        def on_log(self, args, state, control, logs=None, **kwargs):
+            if not logs or any(k.startswith("eval_") for k in logs):
+                return
+            record = {"step": state.global_step, "epoch": state.epoch, **logs}
+            if torch.cuda.is_available():
+                record["gpu_max_mem_gb"] = round(torch.cuda.max_memory_allocated() / 2**30, 3)
+            with open(Path(run_dir) / "train_log.jsonl", "a") as f:
+                f.write(json.dumps(record) + "\n")
+
+        def on_evaluate(self, args, state, control, metrics=None, **kwargs):
+            with open(Path(run_dir) / "val_log.jsonl", "a") as f:
+                f.write(json.dumps({"step": state.global_step, **(metrics or {})}) + "\n")
+
+    return RunCallback()
+
+
+# ---------------------------------------------------------------- main
+
+def train(cfg, allow_dirty=False):
+    """Train one run, or resume it. Returns the run directory."""
+    import torch
+    from peft import LoraConfig
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from trl import DPOConfig, DPOTrainer
+
+    dirty = git_is_dirty(".")
+    if dirty and not allow_dirty:
+        raise SystemExit("git working tree is dirty; commit first (CLAUDE.md rule 3.4)")
+
+    t = cfg["training"]
+    if t["learning_rate"] is None or t["per_device_batch_size"] is None:
+        raise SystemExit("learning_rate and per_device_batch_size must be set in the experiment config")
+    if t["effective_batch_size"] % t["per_device_batch_size"] != 0:
+        raise SystemExit("effective_batch_size must be a multiple of per_device_batch_size")
+    full_finetune = cfg["treatment"]["type"] == "full"
+
+    run_id = make_run_id(run_prefix(cfg), cfg)
+    runs_dir = Path(cfg["paths"]["runs_dir"])
+    run_dir = runs_dir / run_id
+    output_dir = run_dir / "checkpoints"
+    status_path = run_dir / "status.json"
+
+    if run_dir.exists():
+        saved = yaml.safe_load((run_dir / "config.yaml").read_text())
+        if saved != cfg:
+            raise SystemExit(f"{run_dir} exists with a different config; refusing to reuse it")
+        if status_path.exists() and json.loads(status_path.read_text()).get("status") == "finished":
+            raise SystemExit(f"{run_id} already finished; run directories are write-once (rule 3.5)")
+        print(f"resuming {run_id}", flush=True)
+    else:
+        run_dir.mkdir(parents=True)
+        atomic_write_text(run_dir / "config.yaml", yaml.safe_dump(cfg, sort_keys=True))
+        atomic_write_text(run_dir / "scope.txt", cfg["scope"] + "\n")
+        prov = collect_provenance(".", [cfg["data"]["train_subset_ids"], cfg["data"]["val_ids"],
+                                        cfg["data"]["eval_prompts"]])
+        prov["allow_dirty"] = allow_dirty
+        atomic_write_json(run_dir / "provenance.json", prov)
+    update_index(runs_dir, run_id, {"status": "running", "prefix": run_prefix(cfg), "path": str(run_dir)})
+
+    tokenizer = AutoTokenizer.from_pretrained(cfg["model"]["name"], revision=cfg["model"]["revision"])
+    model = AutoModelForCausalLM.from_pretrained(cfg["model"]["name"], revision=cfg["model"]["revision"],
+                                                 torch_dtype=torch.float32)
+    peft_config = None
+    if not full_finetune:
+        lora = cfg["treatment"]["lora"]
+        peft_config = LoraConfig(r=lora["r"], lora_alpha=lora["alpha"], lora_dropout=lora["dropout"],
+                                 target_modules=lora["target_modules"], task_type="CAUSAL_LM")
+    train_ds, val_ds = load_pairs(cfg)
+
+    use_bf16 = t["precision"] == "bf16" and torch.cuda.is_available()
+    # max_prompt_length is not passed: recent TRL removed it from DPOConfig. The D16 filter (data.py)
+    # already drops every pair whose prompt exceeds it, so it would never truncate anything here.
+    # warmup_ratio is passed as warmup_steps: transformers v5 removed warmup_ratio and reads a float
+    # in [0, 1) as a ratio, giving the same ceil(total_steps * ratio) warmup steps.
+    assert 0 <= t["warmup_ratio"] < 1, "warmup_ratio must be in [0, 1)"
+    args = DPOConfig(
+        output_dir=str(output_dir), beta=t["beta"], max_length=t["max_length"],
+        learning_rate=t["learning_rate"],
+        num_train_epochs=t["epochs"], per_device_train_batch_size=t["per_device_batch_size"],
+        per_device_eval_batch_size=t["per_device_batch_size"],
+        gradient_accumulation_steps=t["effective_batch_size"] // t["per_device_batch_size"],
+        optim=t["optimizer"], lr_scheduler_type=t["lr_scheduler"], warmup_steps=t["warmup_ratio"],
+        weight_decay=t["weight_decay"], max_grad_norm=t["max_grad_norm"], bf16=use_bf16,
+        seed=t["seed"], logging_steps=1, save_strategy="no", eval_strategy="no", report_to=[],
+    )
+    trainer = DPOTrainer(model=model, ref_model=None, args=args, train_dataset=train_ds, eval_dataset=val_ds,
+                         processing_class=tokenizer, peft_config=peft_config)
+
+    callback = make_callback(run_dir, t["n_checkpoints"], t["stop_fraction"], full_finetune)
+    trainer.add_callback(callback)
+
+    existing = checkpoint_dirs(output_dir)
+    trainer.train(resume_from_checkpoint=str(existing[-1]) if existing else None)
+
+    if callback.sigterm:
+        update_index(runs_dir, run_id, {"status": "preempted"})
+        return run_dir
+    for ckpt in checkpoint_dirs(output_dir):  # run finished: no checkpoint needs resume state any more
+        slim_checkpoint(ckpt, full_finetune)
+    atomic_write_json(status_path, {"status": "finished", "end_time": datetime.now(timezone.utc).isoformat()})
+    update_index(runs_dir, run_id, {"status": "finished"})
+    return run_dir
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--config", required=True)
+    parser.add_argument("--allow-dirty", action="store_true", help="smoke test only")
+    args = parser.parse_args()
+    run_dir = train(resolve_config(load_config(args.config)), allow_dirty=args.allow_dirty)
+    print(run_dir)
+
+
+if __name__ == "__main__":
+    main()

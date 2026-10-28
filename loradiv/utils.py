@@ -111,6 +111,21 @@ def file_sha256(path):
     return h.hexdigest()
 
 
+def update_index(runs_dir, run_id, fields):
+    """Insert or update one row of runs/index.csv (one row per run), rewriting the file atomically."""
+    import pandas as pd
+    path = Path(runs_dir) / "index.csv"
+    df = pd.read_csv(path, dtype=str) if path.exists() else pd.DataFrame(columns=["run_id"])
+    row = {"run_id": run_id, **{k: str(v) for k, v in fields.items()}}
+    if (df["run_id"] == run_id).any():
+        for k, v in row.items():
+            df.loc[df["run_id"] == run_id, k] = v
+    else:
+        df = pd.concat([df, pd.DataFrame([row])], ignore_index=True)
+    with atomic_path(path) as tmp:
+        df.to_csv(tmp, index=False)
+
+
 # ---------------------------------------------------------------- seeds
 
 def sampling_seed(run_id, step, prompt_id):
