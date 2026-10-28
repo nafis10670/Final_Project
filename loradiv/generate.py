@@ -246,4 +246,15 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception:
+        # After an error, vLLM's engine-core child process can keep this process alive and hold the GPU
+        # until the job's time limit (smoke job 562483). Print the error, then exit without waiting for it.
+        import os
+        import sys
+        import traceback
+        traceback.print_exc()
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(1)
