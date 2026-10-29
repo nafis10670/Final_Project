@@ -1,0 +1,10 @@
+# LR tuning extension run (D29 amended 2026-10-29, Nafis: a winner at the top edge of its grid gets one more
+# value, a factor of about 3 higher, until the winner is inside the grid). Same short-run setup as lr_tuning/.
+base: ../../base.yaml
+treatment:
+  type: lora
+  lora:
+    r: 16
+training:
+  learning_rate: 1.0e-4
+  stop_fraction: 0.25
