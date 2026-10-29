@@ -176,15 +176,55 @@ def make_callback(run_dir, n_checkpoints, stop_fraction, full_finetune):
     return RunCallback()
 
 
-# ---------------------------------------------------------------- main
+# ---------------------------------------------------------------- trainer
 
-def train(cfg, allow_dirty=False):
-    """Train one run, or resume it. Returns the run directory."""
+def build_trainer(cfg, output_dir, train_ds, val_ds, **overrides):
+    """TRL DPOTrainer for one config: the fp32 model (D25), LoRA or full fine-tuning, and the DPOConfig.
+
+    `overrides` replace DPOConfig fields; only loradiv.timing uses them (max_steps, disable_tqdm).
+    The reference model is ref_model=None: TRL uses the adapter-disabled base model for LoRA, and a
+    frozen copy of the starting model for full fine-tuning.
+    """
     import torch
     from peft import LoraConfig
     from transformers import AutoModelForCausalLM, AutoTokenizer
     from trl import DPOConfig, DPOTrainer
 
+    t = cfg["training"]
+    tokenizer = AutoTokenizer.from_pretrained(cfg["model"]["name"], revision=cfg["model"]["revision"])
+    model = AutoModelForCausalLM.from_pretrained(cfg["model"]["name"], revision=cfg["model"]["revision"],
+                                                 torch_dtype=torch.float32)
+    peft_config = None
+    if cfg["treatment"]["type"] != "full":
+        lora = cfg["treatment"]["lora"]
+        peft_config = LoraConfig(r=lora["r"], lora_alpha=lora["alpha"], lora_dropout=lora["dropout"],
+                                 target_modules=lora["target_modules"], task_type="CAUSAL_LM")
+
+    use_bf16 = t["precision"] == "bf16" and torch.cuda.is_available()
+    # max_prompt_length is not passed: recent TRL removed it from DPOConfig. The D16 filter (data.py)
+    # already drops every pair whose prompt exceeds it, so it would never truncate anything here.
+    # warmup_ratio is passed as warmup_steps: transformers v5 removed warmup_ratio and reads a float
+    # in [0, 1) as a ratio, giving the same ceil(total_steps * ratio) warmup steps.
+    assert 0 <= t["warmup_ratio"] < 1, "warmup_ratio must be in [0, 1)"
+    fields = dict(
+        output_dir=str(output_dir), beta=t["beta"], max_length=t["max_length"],
+        learning_rate=t["learning_rate"],
+        num_train_epochs=t["epochs"], per_device_train_batch_size=t["per_device_batch_size"],
+        per_device_eval_batch_size=t["per_device_batch_size"],
+        gradient_accumulation_steps=t["effective_batch_size"] // t["per_device_batch_size"],
+        optim=t["optimizer"], lr_scheduler_type=t["lr_scheduler"], warmup_steps=t["warmup_ratio"],
+        weight_decay=t["weight_decay"], max_grad_norm=t["max_grad_norm"], bf16=use_bf16,
+        seed=t["seed"], logging_steps=1, save_strategy="no", eval_strategy="no", report_to=[],
+    )
+    args = DPOConfig(**{**fields, **overrides})
+    return DPOTrainer(model=model, ref_model=None, args=args, train_dataset=train_ds, eval_dataset=val_ds,
+                      processing_class=tokenizer, peft_config=peft_config)
+
+
+# ---------------------------------------------------------------- main
+
+def train(cfg, allow_dirty=False):
+    """Train one run, or resume it. Returns the run directory."""
     dirty = git_is_dirty(".")
     if dirty and not allow_dirty:
         raise SystemExit("git working tree is dirty; commit first (CLAUDE.md rule 3.4)")
@@ -219,34 +259,8 @@ def train(cfg, allow_dirty=False):
         atomic_write_json(run_dir / "provenance.json", prov)
     update_index(runs_dir, run_id, {"status": "running", "prefix": run_prefix(cfg), "path": str(run_dir)})
 
-    tokenizer = AutoTokenizer.from_pretrained(cfg["model"]["name"], revision=cfg["model"]["revision"])
-    model = AutoModelForCausalLM.from_pretrained(cfg["model"]["name"], revision=cfg["model"]["revision"],
-                                                 torch_dtype=torch.float32)
-    peft_config = None
-    if not full_finetune:
-        lora = cfg["treatment"]["lora"]
-        peft_config = LoraConfig(r=lora["r"], lora_alpha=lora["alpha"], lora_dropout=lora["dropout"],
-                                 target_modules=lora["target_modules"], task_type="CAUSAL_LM")
     train_ds, val_ds = load_pairs(cfg)
-
-    use_bf16 = t["precision"] == "bf16" and torch.cuda.is_available()
-    # max_prompt_length is not passed: recent TRL removed it from DPOConfig. The D16 filter (data.py)
-    # already drops every pair whose prompt exceeds it, so it would never truncate anything here.
-    # warmup_ratio is passed as warmup_steps: transformers v5 removed warmup_ratio and reads a float
-    # in [0, 1) as a ratio, giving the same ceil(total_steps * ratio) warmup steps.
-    assert 0 <= t["warmup_ratio"] < 1, "warmup_ratio must be in [0, 1)"
-    args = DPOConfig(
-        output_dir=str(output_dir), beta=t["beta"], max_length=t["max_length"],
-        learning_rate=t["learning_rate"],
-        num_train_epochs=t["epochs"], per_device_train_batch_size=t["per_device_batch_size"],
-        per_device_eval_batch_size=t["per_device_batch_size"],
-        gradient_accumulation_steps=t["effective_batch_size"] // t["per_device_batch_size"],
-        optim=t["optimizer"], lr_scheduler_type=t["lr_scheduler"], warmup_steps=t["warmup_ratio"],
-        weight_decay=t["weight_decay"], max_grad_norm=t["max_grad_norm"], bf16=use_bf16,
-        seed=t["seed"], logging_steps=1, save_strategy="no", eval_strategy="no", report_to=[],
-    )
-    trainer = DPOTrainer(model=model, ref_model=None, args=args, train_dataset=train_ds, eval_dataset=val_ds,
-                         processing_class=tokenizer, peft_config=peft_config)
+    trainer = build_trainer(cfg, output_dir, train_ds, val_ds)
 
     callback = make_callback(run_dir, t["n_checkpoints"], t["stop_fraction"], full_finetune)
     trainer.add_callback(callback)
