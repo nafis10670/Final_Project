@@ -25,6 +25,7 @@ cd "$HOME/lora-div"
 echo "commit: $(git rev-parse HEAD)  dirty files: $(git status --porcelain | wc -l)"
 echo "host: $(hostname)  job: ${SLURM_JOB_ID:-none}"
 
+python -m pytest tests/test_data.py -q   # the filter and draw tests must pass before any file is written
 python -m loradiv.data subsets --config configs/base.yaml
 python -m loradiv.data candidates --config configs/base.yaml
 sha256sum data/*

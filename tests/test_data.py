@@ -44,7 +44,19 @@ def test_filter_pairs_drops_ties_and_long_pairs():
     ]
     kept, counts = filter_pairs(rows, WordTokenizer(), max_length=30, max_prompt_length=20)
     assert kept == ["ok"]
-    assert counts == {"total": 4, "tied_scores": 1, "prompt_too_long": 1, "pair_too_long": 1, "kept": 1}
+    assert counts == {"total": 4, "duplicate_prompt_id": 0, "tied_scores": 1, "prompt_too_long": 1,
+                      "pair_too_long": 1, "kept": 1}
+
+
+def test_filter_pairs_drops_every_row_of_a_repeated_prompt_id():
+    rows = [
+        pair("ok", "a b", "c d", "e"),
+        pair("dup", "a b", "c d", "e"),
+        pair("dup", "a b", "f g", "h", sc=3.0, sr=1.0),   # same ID, different pair: both rows go
+    ]
+    kept, counts = filter_pairs(rows, WordTokenizer(), max_length=30, max_prompt_length=20)
+    assert kept == ["ok"]
+    assert counts["duplicate_prompt_id"] == 2 and counts["kept"] == 1
 
 
 def test_draw_subsets_sizes_disjoint_deterministic():

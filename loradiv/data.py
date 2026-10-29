@@ -13,6 +13,7 @@ template adds its default system message, so the token counts here include it.
 import argparse
 import json
 import re
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -68,15 +69,21 @@ def filter_pairs(rows, tokenizer, max_length, max_prompt_length):
     """Apply the D16 filter to UltraFeedback preference rows.
 
     Each row needs: prompt_id, prompt, chosen, rejected (message lists), score_chosen, score_rejected.
-    Drops a row if its scores tie, its prompt is longer than max_prompt_length, or prompt plus
-    chosen or rejected response is longer than max_length. Rules are checked in that order and each
+    Drops a row if its prompt_id occurs on more than one row of `rows` (every such row is dropped, so each
+    kept ID names exactly one pair), its scores tie, its prompt is longer than max_prompt_length, or prompt
+    plus chosen or rejected response is longer than max_length. Rules are checked in that order and each
     dropped row is counted once, under the first rule it fails.
     Returns (kept prompt_ids, counts per rule).
     """
-    counts = {"total": 0, "tied_scores": 0, "prompt_too_long": 0, "pair_too_long": 0, "kept": 0}
+    id_counts = Counter(row["prompt_id"] for row in rows)
+    counts = {"total": 0, "duplicate_prompt_id": 0, "tied_scores": 0, "prompt_too_long": 0, "pair_too_long": 0,
+              "kept": 0}
     kept = []
     for row in rows:
         counts["total"] += 1
+        if id_counts[row["prompt_id"]] > 1:
+            counts["duplicate_prompt_id"] += 1
+            continue
         if row["score_chosen"] == row["score_rejected"]:
             counts["tied_scores"] += 1
             continue
