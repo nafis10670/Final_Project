@@ -24,7 +24,7 @@ data:
     revision: 8d78adfc3896716724c6d8a8ad202bc77b8e3dff
     split: curated
   uf_eval:                  # D20
-    n_candidates: 250
+    n_candidates: 400         # D20, amended Oct 28: extended from 250 (only ~88 of 250 usable)
     n_select: 100
     candidates_file: data/uf_eval_candidates.jsonl   # Nafis sets "accept" to true or false per row
     keywords: [write, story, stories, poem, poems, poetry, haiku, song, lyrics, imagine, describe,

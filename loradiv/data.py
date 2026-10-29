@@ -3,6 +3,7 @@
 Command line (run from the repo root; downloads the datasets and the tokenizer):
     python -m loradiv.data subsets    --config configs/base.yaml   # D16 filter, then 10k train + 500 val
     python -m loradiv.data candidates --config configs/base.yaml   # D20 review file for Nafis
+    python -m loradiv.data extend     --config configs/base.yaml   # grow that file to n_candidates, keeping its rows
     python -m loradiv.data finalize   --config configs/base.yaml   # 100 NoveltyBench + 100 accepted UF prompts
     python -m loradiv.data leakage    --config configs/base.yaml   # D19 exact + embedding check
 
@@ -140,6 +141,17 @@ def keyword_candidates(rows, keywords, n_candidates, seed, tokenizer=None, max_p
     return [matches[i] for i in order[:n_candidates]]
 
 
+def extend_candidates(existing, fresh):
+    """Return `existing` plus the rows of `fresh` beyond len(existing), checking that `fresh` starts with `existing`.
+
+    keyword_candidates takes the first n rows of one seeded order, so a larger n gives the same first rows
+    (the check makes sure of it). Existing rows, including any "accept" values, are kept unchanged.
+    """
+    if [r["prompt_id"] for r in fresh[:len(existing)]] != [r["prompt_id"] for r in existing]:
+        raise ValueError("the larger candidate list does not start with the existing candidates")
+    return existing + fresh[len(existing):]
+
+
 def select_accepted(candidates, n_select):
     """Return the first n_select candidates (in file order) that Nafis marked accept = true."""
     accepted = [c for c in candidates if c.get("accept") is True]
@@ -222,18 +234,35 @@ def cmd_subsets(cfg):
     print(json.dumps(counts, indent=2))
 
 
-def cmd_candidates(cfg):
+def _uf_candidates(cfg):
+    """The first n_candidates UltraFeedback eval candidates (D20), in their seeded order."""
     d = cfg["data"]
-    if Path(d["uf_eval"]["candidates_file"]).exists():
-        raise SystemExit(f"{d['uf_eval']['candidates_file']} exists; it may hold Nafis's review. Not overwriting.")
     nb = noveltybench_prompts(_load_split(d["noveltybench"]["dataset"], d["noveltybench"]["split"],
                                           d["noveltybench"]["revision"]))
     rows = _load_split(d["dataset"], d["eval_split"], d["dataset_revision"])
-    cands = keyword_candidates(rows, d["uf_eval"]["keywords"], d["uf_eval"]["n_candidates"], d["data_seed"],
-                               tokenizer=_tokenizer(cfg), max_prompt_length=cfg["training"]["max_prompt_length"],
-                               exclude_texts=[p["prompt"] for p in nb])
-    write_jsonl(d["uf_eval"]["candidates_file"], cands)
-    print(f"wrote {len(cands)} candidates to {d['uf_eval']['candidates_file']}")
+    return keyword_candidates(rows, d["uf_eval"]["keywords"], d["uf_eval"]["n_candidates"], d["data_seed"],
+                              tokenizer=_tokenizer(cfg), max_prompt_length=cfg["training"]["max_prompt_length"],
+                              exclude_texts=[p["prompt"] for p in nb])
+
+
+def cmd_candidates(cfg):
+    path = cfg["data"]["uf_eval"]["candidates_file"]
+    if Path(path).exists():
+        raise SystemExit(f"{path} exists; it may hold Nafis's review. Not overwriting (use `extend`).")
+    cands = _uf_candidates(cfg)
+    write_jsonl(path, cands)
+    print(f"wrote {len(cands)} candidates to {path}")
+
+
+def cmd_extend(cfg):
+    """Grow the existing candidates file to n_candidates rows, keeping every existing row unchanged."""
+    path = cfg["data"]["uf_eval"]["candidates_file"]
+    existing = read_jsonl(path)
+    if cfg["data"]["uf_eval"]["n_candidates"] <= len(existing):
+        raise SystemExit(f"{path} already has {len(existing)} rows; raise data.uf_eval.n_candidates first.")
+    extended = extend_candidates(existing, _uf_candidates(cfg))
+    write_jsonl(path, extended)
+    print(f"extended {path} from {len(existing)} to {len(extended)} candidates")
 
 
 def cmd_finalize(cfg):
@@ -266,11 +295,11 @@ def cmd_leakage(cfg):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["subsets", "candidates", "finalize", "leakage"])
+    parser.add_argument("command", choices=["subsets", "candidates", "extend", "finalize", "leakage"])
     parser.add_argument("--config", default="configs/base.yaml")
     args = parser.parse_args()
     cfg = resolve_config(load_config(args.config))
-    {"subsets": cmd_subsets, "candidates": cmd_candidates,
+    {"subsets": cmd_subsets, "candidates": cmd_candidates, "extend": cmd_extend,
      "finalize": cmd_finalize, "leakage": cmd_leakage}[args.command](cfg)
 
 

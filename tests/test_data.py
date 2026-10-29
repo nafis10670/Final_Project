@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from loradiv.data import (draw_subsets, filter_pairs, keyword_candidates, leakage_check, normalize_text,
+from loradiv.data import (draw_subsets, extend_candidates, filter_pairs, keyword_candidates, leakage_check, normalize_text,
                           select_accepted)
 
 
@@ -96,6 +96,19 @@ def test_keyword_candidates_order_is_seeded():
     a = keyword_candidates(rows, ["write"], 10, seed=0)
     assert a == keyword_candidates(list(reversed(rows)), ["write"], 10, seed=0)
     assert len(a) == 10
+
+
+def test_extend_candidates_keeps_reviewed_rows_and_appends():
+    rows = [{"prompt_id": str(i), "prompt": f"Write story number {i}"} for i in range(30)]
+    small = keyword_candidates(rows, ["write"], 10, seed=0)
+    small[0]["accept"], small[1]["accept"] = True, False                 # a partial review
+    big = keyword_candidates(rows, ["write"], 25, seed=0)
+    out = extend_candidates(small, big)
+    assert [r["prompt_id"] for r in out] == [r["prompt_id"] for r in big]  # same seeded order, longer
+    assert out[0]["accept"] is True and out[1]["accept"] is False        # review kept
+    assert all(r["accept"] is None for r in out[10:])                    # new rows not reviewed
+    with pytest.raises(ValueError):
+        extend_candidates(small, keyword_candidates(rows, ["write"], 25, seed=1))
 
 
 def test_select_accepted():
