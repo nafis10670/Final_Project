@@ -18,7 +18,7 @@ come from one and the same model.
 
 Command line:
     # step 0 (untuned model) of the reference run; it is its own reference
-    python -m loradiv.evaluate --config <config.yaml> --run-dir <reference run dir> --step0
+    python -m loradiv.evaluate --config configs/base.yaml --step0      # run dir: <runs_dir>/ref_<config hash>
     # every planned checkpoint of a finished training run (D27: checkpoints/checkpoint-<step>)
     python -m loradiv.evaluate --config <run dir>/config.yaml --run-dir <run dir>
         --reference-eval-dir <reference run dir>/eval/step_0
@@ -29,6 +29,7 @@ Command line:
 import argparse
 import gc
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -41,7 +42,8 @@ import pandas as pd
 from loradiv import diversity, logprobs, reward
 from loradiv.data import prompt_token_ids, read_jsonl
 from loradiv.stats import bootstrap_mean_se
-from loradiv.utils import atomic_path, atomic_write_json, file_sha256, load_config, resolve_config
+from loradiv.utils import (atomic_path, atomic_write_json, atomic_write_text, collect_provenance, file_sha256,
+                           git_is_dirty, load_config, make_run_id, resolve_config, update_index)
 
 STAGES = ["prompts", "generate", "logprobs", "reward", "embeddings", "metrics"]
 
@@ -130,9 +132,10 @@ def stage_generate(cfg, eval_dir, policy_dir, run_id, step, config_path):
     """Run loradiv.generate in a child process, so vLLM's GPU memory is released when it exits.
 
     generation.python (optional) names the Python interpreter of a separate environment for vLLM;
-    null means this same interpreter.
+    null means the LORADIV_VLLM_PYTHON environment variable if set (it keeps machine paths out of configs),
+    else this same interpreter. sampling_params.json records the package versions that generated the samples.
     """
-    python = cfg["generation"].get("python") or sys.executable
+    python = cfg["generation"].get("python") or os.environ.get("LORADIV_VLLM_PYTHON") or sys.executable
     cmd = [python, "-m", "loradiv.generate", "--model", policy_dir,
            "--prompts", str(eval_dir / "prompts.parquet"), "--out", str(eval_dir / "generations.parquet"),
            "--settings-out", str(eval_dir / "sampling_params.json"),
@@ -387,10 +390,34 @@ def evaluate_run(cfg, config_path, run_dir, reference_eval_dir, scratch_root=Non
         evaluate(cfg, config_path, run_dir, step, ckpt, reference_eval_dir, scratch)
 
 
+def start_reference_run(cfg, run_dir):
+    """Create (or resume) the step-0 reference run directory with the same provenance files as train.py:
+    config.yaml, scope.txt, provenance.json, and a row in runs/index.csv. Refuses a dirty git tree."""
+    import yaml
+    if git_is_dirty("."):
+        raise SystemExit("git working tree is dirty; commit first (CLAUDE.md rule 3.4)")
+    run_dir = Path(run_dir)
+    if run_dir.exists():
+        saved = yaml.safe_load((run_dir / "config.yaml").read_text())
+        if saved != cfg:
+            raise SystemExit(f"{run_dir} exists with a different config; refusing to reuse it")
+        print(f"resuming {run_dir.name}", flush=True)
+    else:
+        run_dir.mkdir(parents=True)
+        atomic_write_text(run_dir / "config.yaml", yaml.safe_dump(cfg, sort_keys=True))
+        atomic_write_text(run_dir / "scope.txt", cfg["scope"] + "\n")
+        prov = collect_provenance(".", [cfg["data"]["train_subset_ids"], cfg["data"]["val_ids"],
+                                        cfg["data"]["eval_prompts"]])
+        prov["vllm_python"] = os.environ.get("LORADIV_VLLM_PYTHON")
+        atomic_write_json(run_dir / "provenance.json", prov)
+    update_index(cfg["paths"]["runs_dir"], run_dir.name, {"status": "running", "prefix": "ref", "path": str(run_dir)})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", required=True)
-    parser.add_argument("--run-dir", required=True)
+    parser.add_argument("--run-dir", default=None,
+                        help="required for a trained run; with --step0 it defaults to <runs_dir>/ref_<config hash>")
     parser.add_argument("--step", type=int, default=None,
                         help="one step; omit together with --checkpoint to evaluate every planned checkpoint")
     parser.add_argument("--step0", action="store_true", help="evaluate the untuned model as step 0")
@@ -401,8 +428,14 @@ def main():
     args = parser.parse_args()
     cfg = resolve_config(load_config(args.config))
     if args.step0:
-        evaluate(cfg, args.config, args.run_dir, 0, None, args.reference_eval_dir, None)
-    elif args.step is None:
+        run_dir = Path(args.run_dir or Path(cfg["paths"]["runs_dir"]) / make_run_id("ref", cfg))
+        start_reference_run(cfg, run_dir)
+        evaluate(cfg, str(run_dir / "config.yaml"), run_dir, 0, None, args.reference_eval_dir, None)
+        update_index(cfg["paths"]["runs_dir"], run_dir.name, {"status": "finished"})
+        return
+    if args.run_dir is None:
+        raise SystemExit("--run-dir is required for a trained run")
+    if args.step is None:
         if args.reference_eval_dir is None:
             raise SystemExit("--reference-eval-dir is required for a trained run")
         evaluate_run(cfg, args.config, args.run_dir, args.reference_eval_dir, args.scratch_dir)

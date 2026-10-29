@@ -85,3 +85,22 @@ def test_stage_markers(tmp_path):
     mark_done(tmp_path, "reward", 1.234)
     assert stage_done(tmp_path, "reward")
     assert json.loads((tmp_path / "timing.json").read_text())["reward"]["seconds"] == 1.23
+
+
+def test_start_reference_run_writes_provenance_and_refuses_changed_config(tmp_path, monkeypatch):
+    import loradiv.evaluate as ev
+    monkeypatch.setattr(ev, "git_is_dirty", lambda repo: False)
+    monkeypatch.setattr(ev, "collect_provenance", lambda repo, files: {"git_commit": "abc"})
+    cfg = {"scope": "semester", "paths": {"runs_dir": str(tmp_path)},
+           "data": {"train_subset_ids": "a", "val_ids": "b", "eval_prompts": "c"}}
+    run_dir = tmp_path / "ref_x"
+    ev.start_reference_run(cfg, run_dir)
+    assert (run_dir / "scope.txt").read_text() == "semester\n"
+    assert json.loads((run_dir / "provenance.json").read_text())["git_commit"] == "abc"
+    assert "ref_x" in (tmp_path / "index.csv").read_text()
+    ev.start_reference_run(cfg, run_dir)                       # same config: resumes
+    with pytest.raises(SystemExit):
+        ev.start_reference_run({**cfg, "scope": "paper"}, run_dir)
+    monkeypatch.setattr(ev, "git_is_dirty", lambda repo: True)
+    with pytest.raises(SystemExit):
+        ev.start_reference_run(cfg, tmp_path / "ref_y")
