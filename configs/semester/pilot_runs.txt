@@ -1,0 +1,5 @@
+configs/semester/main/full_s0.yaml
+configs/semester/main/r4_s0.yaml
+configs/semester/main/r64_s0.yaml
+configs/semester/main/full_s1.yaml
+configs/semester/main/full_s2.yaml

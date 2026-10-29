@@ -2,6 +2,7 @@
 
 Command line:
     python -m loradiv.train --config configs/semester/<experiment>.yaml [--allow-dirty]
+    python -m loradiv.train --config <config> --print-run-dir     # print the run directory and exit
 
 What it does:
   1. Resolves the config and its run ID; refuses a dirty git tree (rule 3.4) unless --allow-dirty
@@ -57,6 +58,11 @@ def planned_steps(max_steps, n_checkpoints, stop_fraction):
     save_steps = [s for s in save_steps if s <= stop_step]
     eval_steps = sorted(set(save_steps) | {stop_step})
     return save_steps, eval_steps, stop_step
+
+
+def run_dir_for(cfg):
+    """The directory a resolved config trains into: <runs_dir>/<prefix>_<config hash>."""
+    return Path(cfg["paths"]["runs_dir"]) / make_run_id(run_prefix(cfg), cfg)
 
 
 # ---------------------------------------------------------------- data
@@ -237,9 +243,9 @@ def train(cfg, allow_dirty=False):
         raise SystemExit("effective_batch_size must be a multiple of per_device_batch_size")
     full_finetune = cfg["treatment"]["type"] == "full"
 
-    run_id = make_run_id(run_prefix(cfg), cfg)
-    runs_dir = Path(cfg["paths"]["runs_dir"])
-    run_dir = runs_dir / run_id
+    run_dir = run_dir_for(cfg)
+    run_id = run_dir.name
+    runs_dir = run_dir.parent
     output_dir = run_dir / "checkpoints"
     status_path = run_dir / "status.json"
 
@@ -283,8 +289,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--config", required=True)
     parser.add_argument("--allow-dirty", action="store_true", help="smoke test only")
+    parser.add_argument("--print-run-dir", action="store_true", help="print the run directory and exit")
     args = parser.parse_args()
-    run_dir = train(resolve_config(load_config(args.config)), allow_dirty=args.allow_dirty)
+    cfg = resolve_config(load_config(args.config))
+    if args.print_run_dir:
+        print(run_dir_for(cfg))
+        return
+    run_dir = train(cfg, allow_dirty=args.allow_dirty)
     print(run_dir)
 
 

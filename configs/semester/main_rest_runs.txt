@@ -1,0 +1,10 @@
+configs/semester/main/r1_s0.yaml
+configs/semester/main/r16_s0.yaml
+configs/semester/main/r4_s1.yaml
+configs/semester/main/r64_s1.yaml
+configs/semester/main/r1_s1.yaml
+configs/semester/main/r16_s1.yaml
+configs/semester/main/r4_s2.yaml
+configs/semester/main/r64_s2.yaml
+configs/semester/main/r1_s2.yaml
+configs/semester/main/r16_s2.yaml

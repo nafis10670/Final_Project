@@ -1,0 +1,8 @@
+# Main-sweep run (CLAUDE.md Sections 5.3 and 5.6; learning rate from D30). Full length: 2 epochs, 6 checkpoints.
+# The pilot (D15) is r4_s0, r64_s0, full_s0, full_s1, full_s2; its runs are reused in the main sweep unchanged.
+base: ../../base.yaml
+treatment:
+  type: full
+training:
+  learning_rate: 1.0e-6
+  seed: 1
