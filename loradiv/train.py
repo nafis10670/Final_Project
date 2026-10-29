@@ -214,6 +214,7 @@ def build_trainer(cfg, output_dir, train_ds, val_ds, **overrides):
         gradient_accumulation_steps=t["effective_batch_size"] // t["per_device_batch_size"],
         optim=t["optimizer"], lr_scheduler_type=t["lr_scheduler"], warmup_steps=t["warmup_ratio"],
         weight_decay=t["weight_decay"], max_grad_norm=t["max_grad_norm"], bf16=use_bf16,
+        gradient_checkpointing=t["gradient_checkpointing"],
         seed=t["seed"], logging_steps=1, save_strategy="no", eval_strategy="no", report_to=[],
     )
     args = DPOConfig(**{**fields, **overrides})

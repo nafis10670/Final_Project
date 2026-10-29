@@ -20,4 +20,4 @@ def test_arm_config_sets_rank_alpha_batch_and_lr():
     full = arm_config(cfg, ARMS["full"], 2)
     assert full["treatment"]["type"] == "full"
     assert full["training"]["per_device_batch_size"] == 2
-    assert cfg["training"]["per_device_batch_size"] is None   # the input config is not changed
+    assert cfg["training"]["per_device_batch_size"] == 16   # the input config is not changed (D28 value)

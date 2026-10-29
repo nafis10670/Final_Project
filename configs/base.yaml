@@ -48,7 +48,8 @@ training:
   beta: 0.1
   epochs: 2
   effective_batch_size: 32
-  per_device_batch_size: null   # set after the memory measurement in the smoke-test step
+  per_device_batch_size: 16     # D28: timing job 563690; gradient accumulation 32 / 16 = 2
+  gradient_checkpointing: true  # D28: stated explicitly instead of relying on TRL's default
   learning_rate: null           # set by LR tuning (Section 5.3)
   optimizer: adamw_torch        # D17
   lr_scheduler: cosine

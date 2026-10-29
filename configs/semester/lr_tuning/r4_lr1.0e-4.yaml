@@ -1,0 +1,10 @@
+# LR tuning run (CLAUDE.md Section 5.3; D18 short runs; D29 grid, approved by Nafis 2026-10-29).
+# Trains to 25% of the full-length schedule; selection = held-out DPO loss at the stop step.
+base: ../../base.yaml
+treatment:
+  type: lora
+  lora:
+    r: 4
+training:
+  learning_rate: 1.0e-4
+  stop_fraction: 0.25
