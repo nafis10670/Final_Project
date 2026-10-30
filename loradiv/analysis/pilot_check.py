@@ -38,12 +38,13 @@ CURVE_COLUMNS = ["kl", "kl_per_token", "win_rate", "mean_reward", "pass_rate", "
 def accuracy_check(accuracy, n):
     """(a) for one run: is the held-out preference accuracy above 0.5 by more than 2 binomial SEs?"""
     se = math.sqrt(accuracy * (1 - accuracy) / n)
-    return {"accuracy": accuracy, "se": se, "pass": accuracy - 2 * se > 0.5}
+    # float() and bool(): values read with pandas are NumPy types, which json cannot write.
+    return {"accuracy": float(accuracy), "se": float(se), "pass": bool(accuracy - 2 * se > 0.5)}
 
 
 def win_rate_check(win_rate, se):
     """(a) for one full fine-tuning run: is the win rate above 0.5 by more than 2 bootstrap SEs?"""
-    return {"win_rate": win_rate, "se": se, "pass": win_rate - 2 * se > 0.5}
+    return {"win_rate": float(win_rate), "se": float(se), "pass": bool(win_rate - 2 * se > 0.5)}
 
 
 def diversity_drop_check(step0_value, final_values, final_ses):
@@ -51,9 +52,9 @@ def diversity_drop_check(step0_value, final_values, final_ses):
     drops = [step0_value - v for v in final_values]
     mean_drop = sum(drops) / len(drops)
     spread = max(final_values) - min(final_values)
-    return {"step0": step0_value, "final_by_seed": list(final_values), "mean_drop": mean_drop,
-            "seed_spread": spread, "mean_prompt_bootstrap_se": sum(final_ses) / len(final_ses),
-            "pass": mean_drop > spread}
+    return {"step0": float(step0_value), "final_by_seed": [float(v) for v in final_values],
+            "mean_drop": float(mean_drop), "seed_spread": float(spread),
+            "mean_prompt_bootstrap_se": float(sum(final_ses) / len(final_ses)), "pass": bool(mean_drop > spread)}
 
 
 def kl_overlap(max_kl_by_run, arm_of_run):
@@ -61,7 +62,7 @@ def kl_overlap(max_kl_by_run, arm_of_run):
     reach = {}
     for run, kl in max_kl_by_run.items():
         arm = arm_of_run[run]
-        reach[arm] = min(kl, reach.get(arm, math.inf))
+        reach[arm] = min(float(kl), reach.get(arm, math.inf))
     shared = min(reach.values())
     return {"arm_reach": reach, "shared_max_kl": shared,
             "shared_fraction": {arm: (shared / r if r > 0 else float("nan")) for arm, r in reach.items()}}

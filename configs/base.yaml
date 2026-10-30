@@ -61,6 +61,7 @@ training:
   max_prompt_length: 512
   precision: bf16
   n_checkpoints: 6
+  n_early_checkpoints: 3      # D31: adds 13, 26, 52 to the 6 even ones (626 steps), by halving the first interval
   seed: 0
 
 generation:

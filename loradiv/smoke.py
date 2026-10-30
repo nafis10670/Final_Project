@@ -50,7 +50,8 @@ def smoke_overrides(smoke_dir, backend, vllm_python=None):
                  "eval_prompts": str(d / "eval_prompts.jsonl")},
         "treatment": {"type": "lora", "lora": {"r": 4, "alpha": None}},
         "training": {"epochs": 2, "effective_batch_size": 16, "per_device_batch_size": 4,
-                     "learning_rate": 5e-5, "n_checkpoints": 2},
+                     "learning_rate": 5e-5, "n_checkpoints": 2,
+                     "n_early_checkpoints": 0},   # keeps the smoke test under 10 minutes
         "generation": generation,
         "reward": {"model": "Skywork/Skywork-Reward-V2-Qwen3-0.6B", "revision": None},
         "paths": {"runs_dir": str(smoke_dir)},

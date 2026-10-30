@@ -25,6 +25,14 @@ def test_planned_steps_tuning_keeps_early_checkpoints():
     assert ev == [104, 157]
 
 
+def test_planned_steps_with_early_checkpoints():   # D31
+    save, ev, stop = planned_steps(626, 6, 1.0, n_early=3)
+    assert save == [13, 26, 52, 104, 209, 313, 417, 522, 626]
+    assert ev == save and stop == 626
+    save, _, _ = planned_steps(8, 2, 1.0, n_early=3)   # tiny runs: duplicates and step 0 are dropped
+    assert save == [1, 2, 4, 8]
+
+
 def test_run_prefix():
     cfg = {"treatment": {"type": "lora", "lora": {"r": 4}}, "training": {"beta": 0.1, "seed": 2, "stop_fraction": 1.0}}
     assert run_prefix(cfg) == "r4_b0.1_s2"

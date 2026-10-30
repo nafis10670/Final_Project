@@ -24,6 +24,7 @@ def test_main_configs_cover_every_arm_and_seed_with_the_selected_lr():
         arm = "full" if tr["type"] == "full" else tr["lora"]["r"]
         assert isinstance(t["learning_rate"], float) and t["learning_rate"] == SELECTED_LR[arm], path.name
         assert t["stop_fraction"] == 1.0 and t["epochs"] == 2 and t["n_checkpoints"] == 6 and t["beta"] == 0.1
+        assert t["n_early_checkpoints"] == 3   # D31
         assert t["per_device_batch_size"] == 16 and t["gradient_checkpointing"] is True
         assert path.stem == f"{run_prefix(cfg).split('_')[0]}_s{t['seed']}"   # file name matches the config
         seen.add((arm, t["seed"]))

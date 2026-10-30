@@ -11,7 +11,8 @@ What it does:
      provenance.json, scope.txt, and a row in runs/index.csv.
   3. Builds the training and validation pairs from the saved ID files, as one-user-turn conversations
      (TRL applies the Qwen chat template, which adds the default system message; D24).
-  4. Trains with TRL's DPOTrainer. Checkpoints are saved at n_checkpoints evenly spaced planned steps,
+  4. Trains with TRL's DPOTrainer. Checkpoints are saved at n_checkpoints evenly spaced planned steps, plus
+     n_early_checkpoints early ones (D31),
      each followed by a held-out DPO evaluation. If stop_fraction < 1 (LR tuning, D18), training stops
      at that fraction of the full-length schedule, with one evaluation there.
   5. On SIGTERM, saves a resumable checkpoint and exits. Re-running the same command resumes.
@@ -46,16 +47,20 @@ def run_prefix(cfg):
     return ("lrtune_" + prefix) if cfg["training"]["stop_fraction"] < 1.0 else prefix
 
 
-def planned_steps(max_steps, n_checkpoints, stop_fraction):
+def planned_steps(max_steps, n_checkpoints, stop_fraction, n_early=0):
     """Steps at which to save and evaluate.
 
     Full runs: n_checkpoints evenly spaced steps ending at max_steps, e.g. 626 steps and 6 checkpoints
-    give [104, 209, 313, 417, 522, 626]. LR-tuning runs: only the stop step, ceil(stop_fraction * max_steps).
+    give [104, 209, 313, 417, 522, 626]. n_early adds checkpoints inside the first interval by halving it
+    again and again (D31): with n_early=3 the first interval 626/6 gives 52, 26, 13, so the plan becomes
+    [13, 26, 52, 104, 209, 313, 417, 522, 626]. LR-tuning runs: only the stop step, ceil(stop_fraction * max_steps).
     Returns (save_steps, eval_steps, stop_step).
     """
     stop_step = max_steps if stop_fraction >= 1.0 else math.ceil(stop_fraction * max_steps)
     save_steps = [round(k * max_steps / n_checkpoints) for k in range(1, n_checkpoints + 1)]
-    save_steps = [s for s in save_steps if s <= stop_step]
+    if n_checkpoints > 0:
+        save_steps += [round(max_steps / n_checkpoints / 2 ** k) for k in range(1, n_early + 1)]
+    save_steps = sorted({s for s in save_steps if 1 <= s <= stop_step})
     eval_steps = sorted(set(save_steps) | {stop_step})
     return save_steps, eval_steps, stop_step
 
@@ -123,7 +128,7 @@ def slim_checkpoint(ckpt_dir, full_finetune):
 
 # ---------------------------------------------------------------- callbacks
 
-def make_callback(run_dir, n_checkpoints, stop_fraction, full_finetune):
+def make_callback(run_dir, n_checkpoints, n_early, stop_fraction, full_finetune):
     """A TrainerCallback that controls saving, evaluation, stopping, SIGTERM, and the JSONL logs.
 
     The plan of save and eval steps is computed in on_train_begin from the trainer's own full-length
@@ -144,7 +149,7 @@ def make_callback(run_dir, n_checkpoints, stop_fraction, full_finetune):
 
         def on_train_begin(self, args, state, control, **kwargs):
             self.save_steps, self.eval_steps, self.stop_step = planned_steps(state.max_steps, n_checkpoints,
-                                                                             stop_fraction)
+                                                                             stop_fraction, n_early)
             atomic_write_json(Path(run_dir) / "planned_steps.json",
                               {"max_steps": state.max_steps, "save_steps": self.save_steps,
                                "eval_steps": self.eval_steps, "stop_step": self.stop_step})
@@ -269,7 +274,7 @@ def train(cfg, allow_dirty=False):
     train_ds, val_ds = load_pairs(cfg)
     trainer = build_trainer(cfg, output_dir, train_ds, val_ds)
 
-    callback = make_callback(run_dir, t["n_checkpoints"], t["stop_fraction"], full_finetune)
+    callback = make_callback(run_dir, t["n_checkpoints"], t["n_early_checkpoints"], t["stop_fraction"], full_finetune)
     trainer.add_callback(callback)
 
     existing = checkpoint_dirs(output_dir)
