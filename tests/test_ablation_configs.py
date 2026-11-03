@@ -7,7 +7,9 @@ from loradiv.utils import load_config, resolve_config
 
 REPO = Path(__file__).resolve().parents[1]
 SEMESTER = REPO / "configs" / "semester"
-SELECTED_LR = {"full": 1e-6, 64: 1e-5, 16: 3e-5, 4: 1e-4}   # D30
+# Ablation learning rates come from the ablation LR tuning (D39); until it is done they are null,
+# so train.py refuses to start these runs.
+ABLATION_LR = {}
 
 
 def load(path):
@@ -24,7 +26,7 @@ def test_a1_covers_beta_by_arm_by_seed():
         cfg = load(path)
         t, tr = cfg["training"], cfg["treatment"]
         arm = "full" if tr["type"] == "full" else tr["lora"]["r"]
-        assert t["learning_rate"] == SELECTED_LR[arm] and isinstance(t["learning_rate"], float)
+        assert t["learning_rate"] == ABLATION_LR.get((arm, t["beta"]))
         assert t["stop_fraction"] == 1.0 and t["n_early_checkpoints"] == 3
         if arm != "full":
             assert tr["lora"]["target_modules"] == "all-linear"
@@ -38,8 +40,10 @@ def test_a2_covers_placement_by_seed():
     for path in read_list("a2_runs.txt"):
         cfg = load(path)
         t, lora = cfg["training"], cfg["treatment"]["lora"]
-        assert lora["r"] == 16 and lora["alpha"] == 32 and t["beta"] == 0.1 and t["learning_rate"] == 3e-5
-        seen.add((tuple(sorted(lora["target_modules"])), t["seed"]))
+        assert lora["r"] == 16 and lora["alpha"] == 32 and t["beta"] == 0.1
+        placement = tuple(sorted(lora["target_modules"]))
+        assert t["learning_rate"] == ABLATION_LR.get(placement)
+        seen.add((placement, t["seed"]))
     attn, mlp = ("k_proj", "o_proj", "q_proj", "v_proj"), ("down_proj", "gate_proj", "up_proj")
     assert seen == {(m, s) for m in (attn, mlp) for s in (0, 1, 2)}
     assert set(read_list("a2_runs.txt")) == set((SEMESTER / "a2_placement").glob("*.yaml"))

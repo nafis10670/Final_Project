@@ -1,0 +1,11 @@
+# Ablation LR tuning (D39; CLAUDE.md Section 5.3 rule: 3 log-spaced LRs, 25% runs, held-out DPO loss).
+# Grid centered on the arm's D30 learning rate; D29 edge rule applies.
+base: ../../base.yaml
+treatment:
+  type: lora
+  lora:
+    r: 4
+training:
+  beta: 0.05
+  learning_rate: 3.0e-5
+  stop_fraction: 0.25
