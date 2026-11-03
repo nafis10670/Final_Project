@@ -1,0 +1,11 @@
+# Ablation A2 (CLAUDE.md Section 5.6, step 5): LoRA r=16 on attention-only or MLP-only layers, 3 seeds.
+# The all-layers case is the main sweep. Learning rate: the D30 value for r=16 all-linear (see D37).
+base: ../../base.yaml
+treatment:
+  type: lora
+  lora:
+    r: 16
+    target_modules: [q_proj, k_proj, v_proj, o_proj]
+training:
+  learning_rate: 3.0e-5
+  seed: 1

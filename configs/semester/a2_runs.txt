@@ -1,0 +1,6 @@
+configs/semester/a2_placement/r16_attn_s0.yaml
+configs/semester/a2_placement/r16_attn_s1.yaml
+configs/semester/a2_placement/r16_attn_s2.yaml
+configs/semester/a2_placement/r16_mlp_s0.yaml
+configs/semester/a2_placement/r16_mlp_s1.yaml
+configs/semester/a2_placement/r16_mlp_s2.yaml

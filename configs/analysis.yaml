@@ -1,0 +1,26 @@
+# Analysis settings (CLAUDE.md Section 5.5). Fixed before the main-sweep results are read; never changed after.
+
+# D8: chosen from step 0 and the 3 full fine-tuning runs only (analysis/2026-10-30_select_metric/).
+primary_metric: cosine_distance_v1
+candidate_scores:           # mean step-0 to final drop / hierarchical bootstrap SE
+  cosine_distance_v1: 19.24
+  vendi_v1: 16.83
+  distinct1_v1: 12.78
+  distinct2_v1: 10.62
+  ead_v1: 3.69
+
+# Equivalence margin in primary-metric units (Section 5.5, item 6). Nafis sets it.
+# While it is null, loradiv.analysis.matched_kl refuses to load any LoRA run. Never change it after the results.
+delta: 0.015             # Nafis, 2026-11-03 (D38; docs/delta_report.md)
+interval_level: 0.90        # two one-sided tests at alpha = 0.05 (D38)
+
+# Matched-KL and matched-reward curves (D33).
+reference_arm: full
+grid_points: 50             # evenly spaced from the step-0 value to the shared reach of each comparison
+bootstrap:
+  n_resamples: 10000
+  seed: 0
+# How prompts are drawn in each hierarchical bootstrap resample (D36; delta = 0.015 assumes "shared"):
+#   per_seed: a new prompt draw for every drawn seed (CLAUDE.md Section 5.5 as written; unpaired)
+#   shared:   one prompt draw per resample for all runs of both arms (paired by prompt)
+prompt_resampling: shared

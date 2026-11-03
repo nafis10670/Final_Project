@@ -39,10 +39,21 @@ from loradiv.utils import (atomic_write_json, atomic_write_text, collect_provena
 
 # ---------------------------------------------------------------- plan
 
+# Run-name suffix for LoRA placements other than all linear layers (ablation A2). "all-linear" adds nothing,
+# so every main-sweep run ID is unchanged.
+PLACEMENT_NAMES = {"all-linear": "",
+                   ("k_proj", "o_proj", "q_proj", "v_proj"): "attn",
+                   ("down_proj", "gate_proj", "up_proj"): "mlp"}
+
+
 def run_prefix(cfg):
-    """Readable run-name prefix, for example r16_b0.1_s0 or full_b0.1_s0 (lrtune_ prefix for LR tuning)."""
+    """Readable run-name prefix, for example r16_b0.1_s0, r16attn_b0.1_s0 or full_b0.1_s0 (lrtune_ for LR tuning)."""
     t = cfg["treatment"]
-    kind = "full" if t["type"] == "full" else f"r{t['lora']['r']}"
+    if t["type"] == "full":
+        kind = "full"
+    else:
+        modules = t["lora"].get("target_modules", "all-linear")
+        kind = f"r{t['lora']['r']}" + PLACEMENT_NAMES[modules if isinstance(modules, str) else tuple(sorted(modules))]
     prefix = f"{kind}_b{cfg['training']['beta']}_s{cfg['training']['seed']}"
     return ("lrtune_" + prefix) if cfg["training"]["stop_fraction"] < 1.0 else prefix
 
