@@ -1,0 +1,11 @@
+# Ablation LR tuning extension (D39 with the D29 edge rule): one grid step beyond an edge winner of job 571342.
+base: ../../base.yaml
+# Edge winner: 1.0e-4 (top edge)
+treatment:
+  type: lora
+  lora:
+    r: 16
+    target_modules: [q_proj, k_proj, v_proj, o_proj]
+training:
+  learning_rate: 3.0e-4
+  stop_fraction: 0.25
