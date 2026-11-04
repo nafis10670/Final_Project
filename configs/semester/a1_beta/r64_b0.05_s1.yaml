@@ -1,5 +1,5 @@
 # Ablation A1 (CLAUDE.md Section 5.6, step 5): beta in {0.05, 0.5} for r=4, r=64 and full fine-tuning, 3 seeds.
-# Learning rate: tuned for this configuration (D39), filled in after the tuning.
+# Learning rate: tuned for this configuration (D39, selected in D41).
 base: ../../base.yaml
 treatment:
   type: lora
@@ -7,5 +7,5 @@ treatment:
     r: 64
 training:
   beta: 0.05
-  learning_rate: null        # set from ablation LR tuning (D39)
+  learning_rate: 1.0e-5         # D41: ablation LR tuning, jobs 571342 and 571593
   seed: 1

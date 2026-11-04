@@ -7,9 +7,15 @@ from loradiv.utils import load_config, resolve_config
 
 REPO = Path(__file__).resolve().parents[1]
 SEMESTER = REPO / "configs" / "semester"
-# Ablation learning rates come from the ablation LR tuning (D39); until it is done they are null,
-# so train.py refuses to start these runs.
-ABLATION_LR = {}
+# Ablation learning rates from the ablation LR tuning (D39), selected by the D29 rule in D41
+# (jobs 571342 and 571593). Keys: (arm, beta) for A1, the sorted placement for A2.
+ABLATION_LR = {
+    ("full", 0.05): 3e-6, ("full", 0.5): 3e-7,
+    (64, 0.05): 1e-5, (64, 0.5): 3e-6,
+    (4, 0.05): 1e-4, (4, 0.5): 3e-5,
+    ("k_proj", "o_proj", "q_proj", "v_proj"): 1e-4,
+    ("down_proj", "gate_proj", "up_proj"): 3e-5,
+}
 
 
 def load(path):
@@ -58,3 +64,7 @@ def test_ablation_runs_get_new_readable_ids_and_main_ids_do_not_change():
     assert run_prefix(load(SEMESTER / "main" / "r16_s0.yaml")) == "r16_b0.1_s0"
     names = [run_dir_for(c).name for c in a1 + a2 + main]
     assert len(names) == len(set(names)) == 18 + 6 + 15
+
+
+def test_ablation_run_list_is_a1_then_a2():
+    assert read_list("ablation_runs.txt") == read_list("a1_runs.txt") + read_list("a2_runs.txt")

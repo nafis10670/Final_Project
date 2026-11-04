@@ -6,6 +6,7 @@
 # Submit from the repo root on the GAIVI login node, with the array size equal to the list length:
 #   sbatch --array=0-4%4 slurm/train_eval.sbatch configs/semester/pilot_runs.txt
 #   sbatch --array=0-9%4 slurm/train_eval.sbatch configs/semester/main_rest_runs.txt
+#   sbatch --array=0-23%4 slurm/train_eval.sbatch configs/semester/ablation_runs.txt   (A1 then A2)
 #SBATCH --job-name=loradiv-train-eval
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52
@@ -40,7 +41,7 @@ echo "commit: $(git rev-parse HEAD)  dirty files: $(git status --porcelain | wc 
 echo "host: $(hostname)  job: ${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}  config: $CFG"
 nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv
 
-python -m pytest tests/test_train_plan.py tests/test_main_configs.py -q
+python -m pytest tests/test_train_plan.py tests/test_main_configs.py tests/test_ablation_configs.py -q
 RUN_DIR=$(python -m loradiv.train --config "$CFG" --print-run-dir)
 echo "run dir: $RUN_DIR"
 
