@@ -1,0 +1,10 @@
+# A2: r=16 attention-only and MLP-only against full fine-tuning at beta 0.1 (reference: full).
+full full_b0.1_s0_be13d0
+full full_b0.1_s1_93d2d1
+full full_b0.1_s2_0980e9
+r16attn r16attn_b0.1_s0_e795ff
+r16attn r16attn_b0.1_s1_21c1d3
+r16attn r16attn_b0.1_s2_f2310a
+r16mlp r16mlp_b0.1_s0_934f34
+r16mlp r16mlp_b0.1_s1_f4284c
+r16mlp r16mlp_b0.1_s2_ec2eae

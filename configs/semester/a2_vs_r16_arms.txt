@@ -1,0 +1,10 @@
+# A2, exploratory: r=16 attention-only and MLP-only against r=16 on all linear layers (reference: r16).
+r16 r16_b0.1_s0_dc773f
+r16 r16_b0.1_s1_17eaa0
+r16 r16_b0.1_s2_ebd846
+r16attn r16attn_b0.1_s0_e795ff
+r16attn r16attn_b0.1_s1_21c1d3
+r16attn r16attn_b0.1_s2_f2310a
+r16mlp r16mlp_b0.1_s0_934f34
+r16mlp r16mlp_b0.1_s1_f4284c
+r16mlp r16mlp_b0.1_s2_ec2eae

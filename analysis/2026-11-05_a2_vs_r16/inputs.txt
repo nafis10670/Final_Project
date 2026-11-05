@@ -1,0 +1,16 @@
+runs_dir: /private/tmp/claude-501/-Users-nafis-mac-Library-CloudStorage-OneDrive-UniversityofSouthFlorida-Coursework-Generative-AI-Final-Project/00acde27-b115-43e4-9fa2-cc03a8f814e8/scratchpad/abl_runs
+arms: configs/semester/a2_vs_r16_arms.txt
+reference_arm: r16
+reference_eval_dir: backups/gaivi/runs/ref_a4f963/eval/step_0
+analysis_config: configs/analysis.yaml
+
+# A2, exploratory: r=16 attention-only and MLP-only against r=16 on all linear layers (reference: r16).
+r16 r16_b0.1_s0_dc773f
+r16 r16_b0.1_s1_17eaa0
+r16 r16_b0.1_s2_ebd846
+r16attn r16attn_b0.1_s0_e795ff
+r16attn r16attn_b0.1_s1_21c1d3
+r16attn r16attn_b0.1_s2_f2310a
+r16mlp r16mlp_b0.1_s0_934f34
+r16mlp r16mlp_b0.1_s1_f4284c
+r16mlp r16mlp_b0.1_s2_ec2eae

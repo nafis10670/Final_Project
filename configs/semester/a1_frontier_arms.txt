@@ -1,0 +1,10 @@
+# A1 beta frontier: full fine-tuning at beta 0.05 and 0.5 against full fine-tuning at beta 0.1 (reference: full_b0.1).
+full_b0.1 full_b0.1_s0_be13d0
+full_b0.1 full_b0.1_s1_93d2d1
+full_b0.1 full_b0.1_s2_0980e9
+full_b0.05 full_b0.05_s0_a8c1d5
+full_b0.05 full_b0.05_s1_b92479
+full_b0.05 full_b0.05_s2_9b9b2b
+full_b0.5 full_b0.5_s0_9b3e87
+full_b0.5 full_b0.5_s1_c735ba
+full_b0.5 full_b0.5_s2_b965a8

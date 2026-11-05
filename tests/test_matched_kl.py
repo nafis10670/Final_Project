@@ -96,3 +96,18 @@ def test_lora_runs_are_refused_until_delta_is_set():
     check_arm_label("full", {"treatment": {"type": "full"}}, None)
     with pytest.raises(SystemExit):
         check_arm_label("r16", lora, 0.025)
+
+
+def test_arm_labels_check_rank_placement_and_beta():
+    def lora(r, modules="all-linear", beta=0.1):
+        return {"treatment": {"type": "lora", "lora": {"r": r, "target_modules": modules}}, "training": {"beta": beta}}
+    attn, mlp = ["q_proj", "k_proj", "v_proj", "o_proj"], ["gate_proj", "up_proj", "down_proj"]
+    check_arm_label("r16attn", lora(16, attn), 0.015)
+    check_arm_label("r16mlp", lora(16, mlp), 0.015)
+    check_arm_label("r4_b0.05", lora(4, beta=0.05), 0.015)
+    check_arm_label("full_b0.5", {"treatment": {"type": "full"}, "training": {"beta": 0.5}}, 0.015)
+    for label, cfg in [("r1", lora(16)), ("r16", lora(1)), ("r16", lora(16, attn)), ("r16attn", lora(16, mlp)),
+                       ("r4_b0.5", lora(4, beta=0.05)),
+                       ("full_b0.1", {"treatment": {"type": "full"}, "training": {"beta": 0.5}})]:
+        with pytest.raises(SystemExit):
+            check_arm_label(label, cfg, 0.015)

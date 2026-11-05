@@ -1,0 +1,10 @@
+# A1 at beta 0.05: LoRA r=4 and r=64 against full fine-tuning at the same beta (reference: full_b0.05).
+full_b0.05 full_b0.05_s0_a8c1d5
+full_b0.05 full_b0.05_s1_b92479
+full_b0.05 full_b0.05_s2_9b9b2b
+r64_b0.05 r64_b0.05_s0_bd3737
+r64_b0.05 r64_b0.05_s1_5a68b1
+r64_b0.05 r64_b0.05_s2_546ffa
+r4_b0.05 r4_b0.05_s0_4ae560
+r4_b0.05 r4_b0.05_s1_0cb6e6
+r4_b0.05 r4_b0.05_s2_fd5639

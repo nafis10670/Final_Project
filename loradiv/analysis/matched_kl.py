@@ -6,7 +6,7 @@ Command line (needs NumPy, pandas, PyYAML, and matplotlib for the figures):
         --out analysis/<date>_matched_kl
 
 --arms lists one run per line as "<arm> <run_id>". The arm named by `reference_arm` in the analysis config
-(full fine-tuning) is the reference; every other arm is compared with it. While `delta` is null in the
+(full fine-tuning), or by --reference-arm, is the reference; every other arm is compared with it. While `delta` is null in the
 analysis config, the script refuses to load any LoRA run (Section 5.5: delta is fixed before the results).
 
 Method, for one metric, one x-axis (KL or win rate), and one comparison (an arm against the reference):
@@ -132,17 +132,30 @@ def read_arms(path):
     return [(arm, run_id) for arm, run_id in pairs]
 
 
+ATTN_MODULES = ["k_proj", "o_proj", "q_proj", "v_proj"]
+MLP_MODULES = ["down_proj", "gate_proj", "up_proj"]
+
+
 def check_arm_label(arm, cfg, delta):
-    """Stop if the label does not match the run's treatment, or if a LoRA run is requested before delta is set."""
+    """Stop if the label does not match the run's treatment, or if a LoRA run is requested before delta is set.
+
+    Label form: "full" or "r<rank>", then "attn" or "mlp" for a placement other than all linear layers,
+    then optionally "_b<beta>" (for example "r16attn", "full_b0.05"). Every part present is checked.
+    """
     t = cfg["treatment"]
+    name, _, beta = arm.partition("_b")
+    if beta and float(beta) != cfg["training"]["beta"]:
+        raise SystemExit(f"arm {arm!r} does not match beta {cfg['training']['beta']}")
     if t["type"] == "full":
-        if not arm.startswith("full"):
+        if name != "full":
             raise SystemExit(f"arm {arm!r} names a full fine-tuning run")
         return
     if delta is None:
         raise SystemExit("delta is null in the analysis config; LoRA runs stay unread until it is set (Section 5.5)")
-    if not arm.startswith(f"r{t['lora']['r']}"):
-        raise SystemExit(f"arm {arm!r} does not match LoRA rank {t['lora']['r']}")
+    modules = t["lora"].get("target_modules", "all-linear")
+    placement = "" if modules == "all-linear" else "attn" if sorted(modules) == ATTN_MODULES else "mlp"
+    if name != f"r{t['lora']['r']}{placement}":
+        raise SystemExit(f"arm {arm!r} does not match LoRA rank {t['lora']['r']} on {modules}")
 
 
 def load_run(run_dir, ref):
@@ -263,12 +276,15 @@ def main():
     parser.add_argument("--arms", required=True)
     parser.add_argument("--reference-eval-dir", required=True)
     parser.add_argument("--analysis-config", default="configs/analysis.yaml")
+    parser.add_argument("--reference-arm", help="arm to compare against (default: reference_arm in the config)")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     out = Path(args.out)
     if out.exists():
         raise SystemExit(f"{out} exists; analysis outputs are write-once")
     settings = yaml.safe_load(Path(args.analysis_config).read_text())
+    if args.reference_arm:
+        settings["reference_arm"] = args.reference_arm
     summary, diff_curves, run_curves = run_analysis(args.runs_dir, args.arms, args.reference_eval_dir, settings)
     out.mkdir(parents=True)
     summary.to_csv(out / "summary.csv", index=False)
@@ -278,6 +294,7 @@ def main():
         for metric in METRICS:
             plot_axis(run_curves, diff_curves, settings["reference_arm"], axis, metric, settings["delta"], out / "figures")
     (out / "inputs.txt").write_text(f"runs_dir: {args.runs_dir}\narms: {args.arms}\n"
+                                    f"reference_arm: {settings['reference_arm']}\n"
                                     f"reference_eval_dir: {args.reference_eval_dir}\n"
                                     f"analysis_config: {args.analysis_config}\n\n" + Path(args.arms).read_text())
     atomic_write_text(out / "report.md", report_markdown(summary, settings))
