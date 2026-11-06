@@ -158,14 +158,15 @@ def check_arm_label(arm, cfg, delta):
         raise SystemExit(f"arm {arm!r} does not match LoRA rank {t['lora']['r']} on {modules}")
 
 
-def load_run(run_dir, ref):
-    """Per-prompt (n_steps, n_prompts) arrays of the axes and metrics, step 0 (the reference) first."""
+def load_run(run_dir, ref, columns=None):
+    """Per-prompt (n_steps, n_prompts) arrays of `columns` (default: the axes and metrics), step 0 (the reference) first."""
+    columns = list(AXES) + METRICS if columns is None else columns
     plan = json.loads((run_dir / "planned_steps.json").read_text())
     frames = [ref] + [pd.read_parquet(run_dir / "eval" / f"step_{s}" / "metrics_per_prompt.parquet")
                       .set_index("prompt_id").sort_index() for s in plan["save_steps"]]
     for f in frames[1:]:
         assert list(f.index) == list(ref.index), f"{run_dir.name}: prompt set differs from step 0"
-    run = {c: np.stack([f[c].to_numpy(dtype=float) for f in frames]) for c in list(AXES) + METRICS}
+    run = {c: np.stack([f[c].to_numpy(dtype=float) for f in frames]) for c in columns}
     run["steps"] = [0] + plan["save_steps"]
     return run
 
