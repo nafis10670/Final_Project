@@ -96,11 +96,11 @@ def analyse(fallback_dir, run_dirs, ref_eval_dir):
     summary.to_csv(out / "summary.csv", index=False)
     diff_curves.to_csv(out / "diff_curves.csv", index=False)
     run_curves.to_csv(out / "run_curves.csv", index=False)
+    atomic_write_text(out / "report.md", report_markdown(summary, settings))   # numbers first, figures last
     for axis in AXES:
         for metric in METRICS:
             plot_axis(run_curves, diff_curves, settings["reference_arm"], axis, metric, settings["delta"],
                       out / "figures")
-    atomic_write_text(out / "report.md", report_markdown(summary, settings))
     primary = summary[(summary["axis"] == "kl") & (summary["metric"] == settings["primary_metric"])].iloc[0]
     return {k: (float(primary[k]) if isinstance(primary[k], float) else primary[k])
             for k in ("arm", "metric", "D", "lo", "hi", "grid_max", "verdict")}
