@@ -25,6 +25,8 @@ Every output goes to <runs_dir>/fallback/<timestamp>/, so a re-run never overwri
 import argparse
 import json
 import os
+import subprocess
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -135,8 +137,13 @@ def main():
     run_dirs = {}
     for arm, (treatment, lr) in ARMS.items():
         cfg = resolve_config(deep_merge(base, {"treatment": treatment, "training": {"learning_rate": lr}}))
+        config_path = fallback_dir / f"{arm}_config.yaml"
+        atomic_write_text(config_path, yaml.safe_dump(cfg, sort_keys=True))
         t0 = time.time()
-        run_dir = train.train(cfg)
+        # Train in a child process, as the study does (slurm/train_eval.sbatch): its GPU memory is released when
+        # it exits. In this process, full fine-tuning left about 20 GB allocated and vLLM refused to start (job 576262).
+        subprocess.run([sys.executable, "-m", "loradiv.train", "--config", str(config_path)], check=True)
+        run_dir = train.run_dir_for(cfg)
         timing[f"{arm}_train_s"] = time.time() - t0
         log(f"{arm}: training done: {run_dir.name}")
         t0 = time.time()

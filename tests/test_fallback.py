@@ -27,3 +27,16 @@ def test_fallback_arms_use_the_main_sweep_settings_at_reduced_scale(tmp_path):
     assert prefixes == ["r4_b0.1_s0", "full_b0.1_s0"]
     save_steps, _, _ = planned_steps(32, 4, 1.0)
     assert save_steps == [8, 16, 24, 32]
+
+
+def test_child_process_trains_into_the_run_dir_the_parent_expects(tmp_path):
+    # fallback.py writes each arm's resolved config to YAML and trains it with `python -m loradiv.train --config`;
+    # the child reloads it, so the YAML round trip must give the same run directory (same config hash).
+    import yaml
+    from loradiv.train import run_dir_for
+    base = deep_merge(load_config("configs/base.yaml"), fallback_overrides(tmp_path, "vllm"))
+    for treatment, lr in ARMS.values():
+        cfg = resolve_config(deep_merge(base, {"treatment": treatment, "training": {"learning_rate": lr}}))
+        path = tmp_path / "arm.yaml"
+        path.write_text(yaml.safe_dump(cfg, sort_keys=True))
+        assert run_dir_for(resolve_config(load_config(path))) == run_dir_for(cfg)
