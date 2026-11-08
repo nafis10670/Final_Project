@@ -12,7 +12,21 @@ keep diversity only because it moves less far from the starting model. This proj
 **Answer: no (H0 supported).** At matched KL, LoRA ranks 1, 4, 16 and 64 and full fine-tuning lose the same diversity
 within a margin fixed before the main sweep (delta = 0.015 in cosine distance), at three values of beta, for two
 LoRA placements, at matched reward, among high-quality responses only, and when response length is accounted for.
-Results and their sources: [write_up/semester/semester_results.md](write_up/semester/semester_results.md).
+
+Main result (beta 0.1; D = mean diversity difference, LoRA minus full fine-tuning, over the shared KL range 0 to
+7.0 nats; 90% hierarchical bootstrap intervals over 3 seeds per arm and 200 prompts; source
+`analysis/2026-11-03_matched_kl/`):
+
+| Arm | D (cosine distance) | 90% interval | Verdict at delta = 0.015 |
+|---|---|---|---|
+| LoRA r=1 | +0.0039 | [+0.0011, +0.0066] | equivalent (H0) |
+| LoRA r=4 | +0.0058 | [+0.0009, +0.0109] | equivalent (H0) |
+| LoRA r=16 | +0.0040 | [+0.0004, +0.0074] | equivalent (H0) |
+| LoRA r=64 | +0.0067 | [+0.0034, +0.0098] | equivalent (H0) |
+
+Ablations and robustness checks: `analysis/2026-11-05_*` (beta 0.05 and 0.5, LoRA placement, response length) and
+`analysis/2026-11-07_*` (matched reward, joint KL and reward matching, per-prompt KL concentration,
+quality-conditioned and across-input diversity, other diversity metrics). Each folder has a `report.md`.
 
 Primary paper: Kirk et al., "Understanding the Effects of RLHF on LLM Generalisation and Diversity", ICLR 2024
 (its per-input and across-input diversity framing). The code builds on TRL, PEFT, Transformers and vLLM; it does not
@@ -126,6 +140,7 @@ folder's `inputs.txt`. `<runs>` is the runs directory (on GAIVI `/data/nafisazad
 | `analysis/2026-11-05_length_confound/` | `python -m loradiv.analysis.length_confound --runs-dir <runs> --reference-eval-dir <ref> --out <out>` |
 | `analysis/2026-11-07_promised_analyses/` | `python -m loradiv.analysis.promised_analyses --runs-dir <runs> --reference-eval-dir <ref> --out <out>` |
 | `analysis/2026-11-07_metrics_report_v2/` | `python -m loradiv.analysis.metrics_report --runs-dir <runs> --reference-eval-dir <ref> --out <out>` |
+| `analysis/2026-11-07_failure_analysis/` (how far each arm moves, KL decreases, embedding coverage, examples) | `python -m loradiv.analysis.failure_analysis --runs-dir <runs> --reference-eval-dir <ref> --out <out>` |
 | `analysis/2026-11-05_presentation_figures/` | `make figures` (needs only the committed CSVs) |
 
 The analyses need the evaluated run directories, which are kept on GAIVI and are not in the repository. Analysis

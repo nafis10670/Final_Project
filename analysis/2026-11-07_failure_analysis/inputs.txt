@@ -1,0 +1,6 @@
+runs_dir: backups/gaivi/runs
+reference_eval_dir: backups/gaivi/runs/ref_a4f963/eval/step_0
+arms file: configs/semester/main_arms.txt
+arms file: configs/semester/a2_arms.txt
+arms file: configs/semester/a1_b0.05_arms.txt
+arms file: configs/semester/a1_b0.5_arms.txt
