@@ -55,7 +55,7 @@ SLOPE_RESAMPLES = 1000
 
 # ---------------------------------------------------------------- loading
 
-def load_comparisons(runs_dir, reference_eval_dir, delta):
+def load_comparisons(runs_dir, reference_eval_dir, delta, columns=COLUMNS):
     """[(name, {arm: [run arrays]}, reference arm, earlier folder)]. Each run is read once and shared."""
     ref = pd.read_parquet(Path(reference_eval_dir) / "metrics_per_prompt.parquet").set_index("prompt_id").sort_index()
     cache, out = {}, []
@@ -65,7 +65,7 @@ def load_comparisons(runs_dir, reference_eval_dir, delta):
             run_dir = Path(runs_dir) / run_id
             check_arm_label(arm, yaml.safe_load((run_dir / "config.yaml").read_text()), delta)
             if run_id not in cache:
-                cache[run_id] = load_run(run_dir, ref, COLUMNS) | {"run_id": run_id}
+                cache[run_id] = load_run(run_dir, ref, columns) | {"run_id": run_id}
             by_arm.setdefault(arm, []).append(cache[run_id])
         out.append((name, by_arm, reference, earlier))
     return out
@@ -225,9 +225,9 @@ def curves_figure(name, by_arm, reference, x, y, xlabel, ylabel, title, out):
 def forest(rows, columns, xlabel, title, delta, out, fname):
     """Rows = (label, {column: (D, lo, hi)}); one marker style per column; +/- delta band if delta is given."""
     import matplotlib.pyplot as plt
-    from loradiv.analysis.presentation_figures import BAND, BLUE, INK, MUTED, ORANGE, save, style_axes
+    from loradiv.analysis.presentation_figures import AQUA, BAND, BLUE, INK, MUTED, ORANGE, save, style_axes
 
-    styles = [(BLUE, "o"), (ORANGE, "s")]
+    styles = [(BLUE, "o"), (ORANGE, "s"), (AQUA, "^")]
     fig, ax = plt.subplots(figsize=(8.5, 0.34 * len(rows) + 1.2))
     if delta is not None:
         ax.axvspan(-delta, delta, color=BAND, lw=0, zorder=0)

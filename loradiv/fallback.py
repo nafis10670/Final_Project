@@ -7,8 +7,9 @@ Command line (run from the repo root on a GPU node, clean git tree; downloads th
 
 What it runs, with the same functions as the real study (train.train, evaluate.evaluate, evaluate.evaluate_run,
 matched_kl.run_analysis):
-  1. Eval prompts: 50 of the 200 frozen prompts, every 4th line of data/eval_prompts.jsonl (25 NoveltyBench,
-     25 UltraFeedback). Written inside the fallback directory; data/ is never touched.
+  1. Eval prompts: data/fallback_eval_prompts.jsonl, 50 of the 200 frozen prompts (every 4th line of
+     data/eval_prompts.jsonl: 25 NoveltyBench, 25 UltraFeedback). A fixed committed file, so every rerun has the
+     same config hash, run IDs and sampling seeds. Written once with `python -m loradiv.fallback --write-prompts`.
   2. Step 0 of the untuned model: 50 prompts x 8 samples, rewards from the small reward model (D22).
   3. DPO training, two arms, seed 0, beta 0.1: LoRA r=4 and full fine-tuning, each on the first 1,000 pairs of
      the frozen 10k subset, 1 epoch (about 32 optimizer steps), 4 checkpoints, with the main-sweep learning rates (D30).
@@ -43,6 +44,7 @@ ARMS = {  # arm label: (treatment, learning rate from the main sweep, D30)
     "r4": ({"type": "lora", "lora": {"r": 4, "alpha": None}}, 1.0e-4),
     "full": ({"type": "full"}, 1.0e-6),
 }
+FALLBACK_PROMPTS = "data/fallback_eval_prompts.jsonl"
 TIME_LIMIT_S = 2 * 3600
 ANALYSIS_RESAMPLES = 1000
 
@@ -53,7 +55,7 @@ def fallback_overrides(fallback_dir, backend):
     if backend:
         generation["backend"] = backend
     return {
-        "data": {"eval_prompts": str(Path(fallback_dir) / "data" / "eval_prompts.jsonl"),
+        "data": {"eval_prompts": FALLBACK_PROMPTS,
                  "max_train_pairs": N_TRAIN, "max_val_pairs": N_VAL},
         "training": {"epochs": 1, "n_checkpoints": 4, "n_early_checkpoints": 0, "seed": 0},
         "generation": generation,
@@ -66,6 +68,8 @@ def write_eval_prompts(src, dst):
     """Every PROMPT_STRIDE-th prompt of the frozen eval file (the file is 100 NoveltyBench, then 100 UltraFeedback)."""
     rows = read_jsonl(src)[::PROMPT_STRIDE]
     Path(dst).parent.mkdir(parents=True, exist_ok=True)
+    if Path(dst).exists():
+        raise SystemExit(f"{dst} exists; the fallback prompt file is frozen")
     write_jsonl(dst, rows)
     return len(rows)
 
@@ -110,7 +114,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--backend", choices=["hf", "vllm"], default=None, help="default: configs/base.yaml")
     parser.add_argument("--runs-dir", default=os.environ.get("LORADIV_RUNS_DIR", "runs"))
+    parser.add_argument("--write-prompts", action="store_true", help=f"write {FALLBACK_PROMPTS} once and exit")
     args = parser.parse_args()
+    if args.write_prompts:
+        os.chdir(REPO_ROOT)
+        print(f"wrote {write_eval_prompts('data/eval_prompts.jsonl', FALLBACK_PROMPTS)} prompts to {FALLBACK_PROMPTS}")
+        return
 
     os.chdir(REPO_ROOT)  # train.py checks git here, and evaluate.py starts `python -m loradiv.generate` here
     start = time.time()
@@ -122,8 +131,8 @@ def main():
         print(f"[fallback {time.time() - start:7.1f}s] {msg}", flush=True)
 
     base = deep_merge(load_config("configs/base.yaml"), fallback_overrides(fallback_dir, args.backend))
-    n_prompts = write_eval_prompts("data/eval_prompts.jsonl", base["data"]["eval_prompts"])
-    log(f"writing to {fallback_dir}; {n_prompts} eval prompts")
+    n_prompts = len(read_jsonl(FALLBACK_PROMPTS))
+    log(f"writing to {fallback_dir}; {n_prompts} eval prompts from {FALLBACK_PROMPTS}")
 
     t0 = time.time()
     ref_cfg = resolve_config(base)
