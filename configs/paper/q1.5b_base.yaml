@@ -1,0 +1,19 @@
+# Paper scope (CLAUDE.md Section 8; docs/decisions_paper.md P1, P2): the semester study at Qwen2.5-1.5B-Instruct.
+# The 1.5B model is both the initial policy and the frozen reference. Everything else is the frozen semester
+# protocol from configs/base.yaml: data files, the 200 eval prompts, sampling, KL estimator, reward model, metrics.
+# Only the keys below differ; tests/test_paper_configs.py fails if any other key changes.
+# Experiment configs for 1.5B runs set `base: q1.5b_base.yaml` (or ../q1.5b_base.yaml from a subfolder).
+base: ../base.yaml
+
+scope: paper
+
+# Run-name prefix that names the model size, for example q1.5b_r16_b0.1_s0_<hash> (P1). train.py does not read
+# this key yet; it needs a backward-compatible change to train.run_prefix (P1, open question 1).
+run_tag: q1.5b
+
+model:
+  name: Qwen/Qwen2.5-1.5B-Instruct
+  revision: 989aa7980e4cf806f80c7fef2b1adb7bc71aa306   # P2: Hugging Face main on 2026-11-07
+
+# training.per_device_batch_size stays at the base value (16) until the timing job (P1, job A) measures the
+# largest batch that fits in 48 GB; the D28 rule then sets it here.
