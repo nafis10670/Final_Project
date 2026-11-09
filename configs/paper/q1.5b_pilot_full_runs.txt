@@ -1,0 +1,3 @@
+configs/paper/q1.5b_main/full_s0.yaml
+configs/paper/q1.5b_main/full_s1.yaml
+configs/paper/q1.5b_main/full_s2.yaml

@@ -1,0 +1,68 @@
+#!/bin/bash
+# Paper scope, Qwen2.5-1.5B-Instruct (docs/decisions_paper.md P7): train one full-length run, then evaluate its
+# 9 checkpoints against the 1.5B step-0 reference. Job array: task i takes line i of a run list, one A6000 per task.
+# Resumable: training resumes from its latest checkpoint, and each evaluation stage skips itself if done.
+# Storage (P5, P7): one full fine-tuning job at a time. Copy, verify and delete its checkpoints (D35) before the
+# next one starts, so submit one full fine-tuning seed per job. A new full fine-tuning run refuses to start if
+# /data already holds more than MAX_USED_MB, because one such run peaks at about 59 GB.
+# Submit from the repo root on the GAIVI login node:
+#   sbatch --array=0-1%2 slurm/paper_train_eval.sbatch configs/paper/q1.5b_pilot_lora_runs.txt
+#   sbatch --array=<seed> slurm/paper_train_eval.sbatch configs/paper/q1.5b_pilot_full_runs.txt
+#   sbatch --array=0-9%4 slurm/paper_train_eval.sbatch configs/paper/q1.5b_main_rest_runs.txt
+#SBATCH --job-name=q1.5b-train-eval
+#SBATCH --partition=CSSAI
+#SBATCH --nodelist=GPU52
+#SBATCH --gres=gpu:1
+#SBATCH --cpus-per-task=8
+#SBATCH --mem=64G
+#SBATCH --time=08:00:00
+#SBATCH --output=/data/nafisazad/lora-div/slurm/%x-%A_%a.out
+
+set -euo pipefail
+
+source /apps/anaconda3/etc/profile.d/conda.sh
+conda activate lora-div
+export LORADIV_VLLM_PYTHON=$HOME/.conda/envs/lora-div-vllm-cu129/bin/python   # same vLLM env as the semester runs
+
+export HF_HOME=/general/nafisazad/hf
+export HF_DATASETS_CACHE=$HF_HOME/datasets
+export TORCH_HOME=$HF_HOME/torch
+export LORADIV_RUNS_DIR=/data/nafisazad/lora-div/runs
+export TMPDIR=$HOME/tmp PIP_CACHE_DIR=$HOME/.cache/pip CONDA_PKGS_DIRS=$HOME/.conda/pkgs   # /tmp quota is 2 GB
+mkdir -p "$TMPDIR" "$PIP_CACHE_DIR" "$CONDA_PKGS_DIRS"
+REF_EVAL_DIR=$LORADIV_RUNS_DIR/q1.5b_ref_52b8a2/eval/step_0   # 1.5B step-0 reference, job 586777 (P3)
+MAX_USED_MB=35000   # 35 GB + a 59 GB peak stays under the 100 GB /data quota
+
+cd "$HOME/lora-div"
+RUN_LIST=$1
+CFG=$(sed -n "$((SLURM_ARRAY_TASK_ID + 1))p" "$RUN_LIST")
+if [ -z "$CFG" ]; then echo "no line $((SLURM_ARRAY_TASK_ID + 1)) in $RUN_LIST"; exit 1; fi
+
+echo "commit: $(git rev-parse HEAD)  dirty files: $(git status --porcelain | wc -l)"
+echo "host: $(hostname)  job: ${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}  config: $CFG"
+nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv
+
+python -m pytest tests/test_train_plan.py tests/test_paper_configs.py -q
+RUN_DIR=$(python -m loradiv.train --config "$CFG" --print-run-dir)
+echo "run dir: $RUN_DIR"
+
+USED_MB=$(du -sm /data/nafisazad/lora-div | cut -f1)
+echo "/data/nafisazad/lora-div: $USED_MB MB"
+case "$(basename "$CFG")" in
+    full_*)
+        if [ ! -d "$RUN_DIR/checkpoints" ] && [ "$USED_MB" -gt "$MAX_USED_MB" ]; then
+            echo "refusing to start a full fine-tuning run: $USED_MB MB used, limit $MAX_USED_MB MB (P7)"; exit 1
+        fi ;;
+esac
+
+if grep -qs '"finished"' "$RUN_DIR/status.json"; then
+    echo "training already finished; going to evaluation"
+else
+    python -m loradiv.train --config "$CFG"
+fi
+if ! grep -qs '"finished"' "$RUN_DIR/status.json"; then
+    echo "training did not finish (stopped by SIGTERM?); not evaluating"; exit 1
+fi
+
+python -m loradiv.evaluate --config "$RUN_DIR/config.yaml" --run-dir "$RUN_DIR" --reference-eval-dir "$REF_EVAL_DIR"
+echo "done: $RUN_DIR"

@@ -1,0 +1,10 @@
+# Paper scope, 1.5B main-sweep run (docs/decisions_paper.md P7; learning rate from the D29 rule at 1.5B).
+# Full length: 626 steps, 9 checkpoints (D31). The pilot runs (D15) join the main sweep unchanged.
+base: ../q1.5b_base.yaml
+treatment:
+  type: lora
+  lora:
+    r: 1
+training:
+  learning_rate: 3.0e-4
+  seed: 1

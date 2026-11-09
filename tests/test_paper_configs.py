@@ -110,3 +110,31 @@ def test_paper_lr_tuning_extension_configs():
         assert run_prefix(cfg).startswith("q1.5b_lrtune_")
         found["full" if cfg["treatment"]["type"] == "full" else cfg["treatment"]["lora"]["r"]] = t["learning_rate"]
     assert found == {"full": 1e-5, 1: 1e-3}
+
+
+FINAL_LR = {"full": 3e-6, "r1": 3e-4, "r4": 1e-4, "r16": 3e-5, "r64": 1e-5}  # P7: D29 rule at 1.5B
+
+
+def test_paper_main_configs_and_run_lists():
+    main_dir = REPO / "configs" / "paper" / "q1.5b_main"
+    paths = sorted(main_dir.glob("*.yaml"))
+    assert len(paths) == 15
+    run_ids = set()
+    for path in paths:
+        cfg = resolve_config(load_config(path))
+        t = cfg["training"]
+        arm = run_prefix(cfg).split("_")[1]
+        assert run_prefix(cfg).startswith("q1.5b_") and cfg["scope"] == "paper"
+        assert path.stem == f"{arm}_s{t['seed']}" and t["learning_rate"] == FINAL_LR[arm]
+        assert t["stop_fraction"] == 1.0 and t["n_checkpoints"] == 6 and t["n_early_checkpoints"] == 3
+        assert t["beta"] == 0.1 and t["per_device_batch_size"] == 8
+        assert planned_steps(626, t["n_checkpoints"], 1.0, t["n_early_checkpoints"])[0] == [13, 26, 52, 104, 209, 313,
+                                                                                         417, 522, 626]
+        run_ids.add(run_dir_for(cfg).name)
+    assert len(run_ids) == 15
+    full, lora = run_list("paper/q1.5b_pilot_full_runs.txt"), run_list("paper/q1.5b_pilot_lora_runs.txt")
+    pilot, rest = run_list("paper/q1.5b_pilot_runs.txt"), run_list("paper/q1.5b_main_rest_runs.txt")
+    assert {p.stem for p in full} == {"full_s0", "full_s1", "full_s2"} and {p.stem for p in lora} == {"r4_s0", "r64_s0"}
+    assert set(pilot) == set(full + lora)                # D15
+    assert set(pilot + rest) == set(paths) and not set(pilot) & set(rest)
+    assert not any(p.stem.startswith("full") for p in rest)   # every full fine-tuning seed is in the pilot
