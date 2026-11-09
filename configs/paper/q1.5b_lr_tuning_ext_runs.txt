@@ -1,0 +1,2 @@
+configs/paper/q1.5b_lr_tuning_ext/full_lr1.0e-5.yaml
+configs/paper/q1.5b_lr_tuning_ext/r1_lr1.0e-3.yaml

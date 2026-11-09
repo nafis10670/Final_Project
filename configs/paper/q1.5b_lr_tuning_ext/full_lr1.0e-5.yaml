@@ -1,0 +1,10 @@
+# Paper scope, 1.5B LR tuning, D29 edge extension (docs/decisions_paper.md P6): one grid step beyond the top-edge winner.
+# Selection: held-out DPO loss at the stop step. No checkpoints are saved (P5).
+base: ../q1.5b_base.yaml
+treatment:
+  type: full
+training:
+  learning_rate: 1.0e-5
+  stop_fraction: 0.25
+  n_checkpoints: 0
+  n_early_checkpoints: 0

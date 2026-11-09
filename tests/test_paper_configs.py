@@ -94,3 +94,19 @@ def test_paper_lr_tuning_configs_match_the_grid_and_save_no_checkpoints():
         run_ids.add(run_dir_for(cfg).name)
     assert {k: sorted(v) for k, v in found.items()} == LR_GRID
     assert len(run_ids) == 15
+
+
+def test_paper_lr_tuning_extension_configs():
+    # P6: D29 rule, one grid step beyond each top-edge winner (full 3e-6, r=1 3e-4)
+    paths = run_list("paper/q1.5b_lr_tuning_ext_runs.txt")
+    assert set(paths) == set((REPO / "configs" / "paper" / "q1.5b_lr_tuning_ext").glob("*.yaml"))
+    found = {}
+    for path in paths:
+        cfg = resolve_config(load_config(path))
+        t = cfg["training"]
+        assert isinstance(t["learning_rate"], float), path.name
+        assert t["stop_fraction"] == 0.25 and t["n_checkpoints"] == 0 and t["n_early_checkpoints"] == 0
+        assert t["per_device_batch_size"] == 8 and cfg["scope"] == "paper"
+        assert run_prefix(cfg).startswith("q1.5b_lrtune_")
+        found["full" if cfg["treatment"]["type"] == "full" else cfg["treatment"]["lora"]["r"]] = t["learning_rate"]
+    assert found == {"full": 1e-5, 1: 1e-3}
