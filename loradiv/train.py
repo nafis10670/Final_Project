@@ -47,7 +47,11 @@ PLACEMENT_NAMES = {"all-linear": "",
 
 
 def run_prefix(cfg):
-    """Readable run-name prefix, for example r16_b0.1_s0, r16attn_b0.1_s0 or full_b0.1_s0 (lrtune_ for LR tuning)."""
+    """Readable run-name prefix, for example r16_b0.1_s0, r16attn_b0.1_s0 or full_b0.1_s0 (lrtune_ for LR tuning).
+
+    A config with a top-level `run_tag` gets it in front, for example q1.5b_r16_b0.1_s0 (paper scope, P5).
+    Semester configs have no `run_tag`, so their run names do not change.
+    """
     t = cfg["treatment"]
     if t["type"] == "full":
         kind = "full"
@@ -55,7 +59,9 @@ def run_prefix(cfg):
         modules = t["lora"].get("target_modules", "all-linear")
         kind = f"r{t['lora']['r']}" + PLACEMENT_NAMES[modules if isinstance(modules, str) else tuple(sorted(modules))]
     prefix = f"{kind}_b{cfg['training']['beta']}_s{cfg['training']['seed']}"
-    return ("lrtune_" + prefix) if cfg["training"]["stop_fraction"] < 1.0 else prefix
+    if cfg["training"]["stop_fraction"] < 1.0:
+        prefix = "lrtune_" + prefix
+    return f"{cfg['run_tag']}_{prefix}" if cfg.get("run_tag") else prefix
 
 
 def planned_steps(max_steps, n_checkpoints, stop_fraction, n_early=0):

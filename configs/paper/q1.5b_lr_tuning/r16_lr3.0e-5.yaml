@@ -1,0 +1,12 @@
+# Paper scope, 1.5B LR tuning (docs/decisions_paper.md P5; D18 25% runs; D29 rule, grid centered on the D30 winner).
+# Selection: held-out DPO loss at the stop step. No checkpoints are saved: n_checkpoints 0 leaves one evaluation there.
+base: ../q1.5b_base.yaml
+treatment:
+  type: lora
+  lora:
+    r: 16
+training:
+  learning_rate: 3.0e-5
+  stop_fraction: 0.25
+  n_checkpoints: 0
+  n_early_checkpoints: 0

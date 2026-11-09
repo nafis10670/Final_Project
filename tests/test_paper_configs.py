@@ -1,6 +1,6 @@
 """Paper-scope 1.5B configs keep the frozen semester protocol (CLAUDE.md Section 8; docs/decisions_paper.md P2).
 
-The 1.5B base config may differ from configs/base.yaml only in the scope, the run tag, and the model.
+The 1.5B base config may differ from configs/base.yaml only in the scope, the run tag, the model, and the per-device batch (P4).
 Any other difference (data files, sampling, KL, reward model, metrics, training settings) is a protocol
 change and must be a logged P decision, with this list updated.
 """
@@ -8,7 +8,8 @@ change and must be a logged P decision, with this list updated.
 import re
 from pathlib import Path
 
-from loradiv.utils import load_config
+from loradiv.train import planned_steps, run_dir_for, run_prefix
+from loradiv.utils import load_config, resolve_config
 
 REPO = Path(__file__).resolve().parents[1]
 SEMESTER_BASE = REPO / "configs" / "base.yaml"
@@ -49,3 +50,47 @@ def test_paper_base_values():
 def test_semester_base_has_no_run_tag():
     # Semester run IDs must not change: configs/base.yaml never gets a run tag.
     assert "run_tag" not in load_config(SEMESTER_BASE)
+
+
+# ---------------------------------------------------------------- run names and LR tuning (P5)
+
+LR_GRID = {"full": [3e-7, 1e-6, 3e-6], 64: [3e-6, 1e-5, 3e-5], 16: [1e-5, 3e-5, 1e-4],
+           4: [3e-5, 1e-4, 3e-4], 1: [3e-5, 1e-4, 3e-4]}  # P5: centered on each arm's D30 winner
+
+
+def run_list(name):
+    return [REPO / line.strip() for line in (REPO / "configs" / name).read_text().splitlines() if line.strip()]
+
+
+def test_semester_run_ids_are_unchanged_by_run_tag():
+    arms = (REPO / "configs" / "semester" / "main_arms.txt").read_text().splitlines()
+    recorded = {line.split()[1] for line in arms if line.strip() and not line.startswith("#")}
+    current = {run_dir_for(resolve_config(load_config(p))).name
+               for p in (REPO / "configs" / "semester" / "main").glob("*.yaml")}
+    assert current == recorded and len(recorded) == 15
+
+
+def test_run_tag_goes_in_front_of_the_prefix():
+    cfg = resolve_config(load_config(PAPER_BASE))
+    assert run_prefix(cfg) == "q1.5b_r16_b0.1_s0"
+    cfg["training"]["stop_fraction"] = 0.25
+    assert run_prefix(cfg) == "q1.5b_lrtune_r16_b0.1_s0"
+
+
+def test_paper_lr_tuning_configs_match_the_grid_and_save_no_checkpoints():
+    full, lora = run_list("paper/q1.5b_lr_tuning_full_runs.txt"), run_list("paper/q1.5b_lr_tuning_lora_runs.txt")
+    assert set(full + lora) == set((REPO / "configs" / "paper" / "q1.5b_lr_tuning").glob("*.yaml"))
+    found, run_ids = {}, set()
+    for path in full + lora:
+        cfg = resolve_config(load_config(path))
+        t, is_full = cfg["training"], cfg["treatment"]["type"] == "full"
+        assert is_full == (path in full), path.name
+        assert isinstance(t["learning_rate"], float), path.name
+        assert t["stop_fraction"] == 0.25 and t["seed"] == 0 and t["per_device_batch_size"] == 8
+        assert cfg["scope"] == "paper" and run_prefix(cfg).startswith("q1.5b_lrtune_")
+        save, evals, stop = planned_steps(626, t["n_checkpoints"], t["stop_fraction"], t["n_early_checkpoints"])
+        assert save == [] and evals == [stop] and stop == 157
+        found.setdefault("full" if is_full else cfg["treatment"]["lora"]["r"], []).append(t["learning_rate"])
+        run_ids.add(run_dir_for(cfg).name)
+    assert {k: sorted(v) for k, v in found.items()} == LR_GRID
+    assert len(run_ids) == 15
