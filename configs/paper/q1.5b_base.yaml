@@ -15,5 +15,5 @@ model:
   name: Qwen/Qwen2.5-1.5B-Instruct
   revision: 989aa7980e4cf806f80c7fef2b1adb7bc71aa306   # P2: Hugging Face main on 2026-11-07
 
-# training.per_device_batch_size stays at the base value (16) until the timing job (P1, job A) measures the
-# largest batch that fits in 48 GB; the D28 rule then sets it here.
+training:
+  per_device_batch_size: 8   # P4: every arm; gradient accumulation 32 / 8 = 4. Full fine-tuning at 16 exceeds the D28 limit.

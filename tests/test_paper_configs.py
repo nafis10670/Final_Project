@@ -14,7 +14,8 @@ REPO = Path(__file__).resolve().parents[1]
 SEMESTER_BASE = REPO / "configs" / "base.yaml"
 PAPER_BASE = REPO / "configs" / "paper" / "q1.5b_base.yaml"
 
-ALLOWED_CHANGES = {("scope",), ("run_tag",), ("model", "name"), ("model", "revision")}
+ALLOWED_CHANGES = {("scope",), ("run_tag",), ("model", "name"), ("model", "revision"),
+                   ("training", "per_device_batch_size")}  # P4: the batch does not change the update (D28)
 MISSING = object()
 
 
@@ -40,6 +41,7 @@ def test_paper_base_values():
     cfg = load_config(PAPER_BASE)
     assert cfg["scope"] == "paper"
     assert cfg["run_tag"] == "q1.5b"
+    assert cfg["training"]["per_device_batch_size"] == 8  # P4
     assert cfg["model"]["name"] == "Qwen/Qwen2.5-1.5B-Instruct"
     assert re.fullmatch(r"[0-9a-f]{40}", cfg["model"]["revision"]), "the 1.5B model revision must be pinned"
 
