@@ -1,0 +1,8 @@
+# Comparisons for the length-confound, promised-analyses and metrics-report scripts (default of --comparisons).
+# One per line: <name> <arms file> <reference arm> <earlier matched-KL folder with the sequence-KL D values>
+main configs/semester/main_arms.txt full analysis/2026-11-03_matched_kl
+a2 configs/semester/a2_arms.txt full analysis/2026-11-05_a2
+a2_vs_r16 configs/semester/a2_vs_r16_arms.txt r16 analysis/2026-11-05_a2_vs_r16
+a1_b0.05 configs/semester/a1_b0.05_arms.txt full_b0.05 analysis/2026-11-05_a1_b0.05
+a1_b0.5 configs/semester/a1_b0.5_arms.txt full_b0.5 analysis/2026-11-05_a1_b0.5
+a1_frontier configs/semester/a1_frontier_arms.txt full_b0.1 analysis/2026-11-05_a1_frontier

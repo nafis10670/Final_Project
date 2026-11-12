@@ -1,0 +1,6 @@
+configs/paper/q1.5b_lr_tuning_ablation_ext/full_b0.5_lr3.0e-7.yaml
+configs/paper/q1.5b_lr_tuning_ablation_ext/r64_b0.05_lr1.0e-4.yaml
+configs/paper/q1.5b_lr_tuning_ablation_ext/r64_b0.5_lr1.0e-6.yaml
+configs/paper/q1.5b_lr_tuning_ablation_ext/r4_b0.05_lr1.0e-3.yaml
+configs/paper/q1.5b_lr_tuning_ablation_ext/r4_b0.5_lr1.0e-5.yaml
+configs/paper/q1.5b_lr_tuning_ablation_ext/r16attn_lr3.0e-4.yaml

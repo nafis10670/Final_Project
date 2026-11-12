@@ -39,15 +39,17 @@ import yaml
 from loradiv.analysis.matched_kl import check_arm_label, compare, load_run, read_arms, verdict
 from loradiv.utils import atomic_write_text
 
-# (name, arms file, reference arm, earlier matched-KL analysis with the sequence-KL D values)
-COMPARISONS = [
-    ("main", "configs/semester/main_arms.txt", "full", "analysis/2026-11-03_matched_kl"),
-    ("a2", "configs/semester/a2_arms.txt", "full", "analysis/2026-11-05_a2"),
-    ("a2_vs_r16", "configs/semester/a2_vs_r16_arms.txt", "r16", "analysis/2026-11-05_a2_vs_r16"),
-    ("a1_b0.05", "configs/semester/a1_b0.05_arms.txt", "full_b0.05", "analysis/2026-11-05_a1_b0.05"),
-    ("a1_b0.5", "configs/semester/a1_b0.5_arms.txt", "full_b0.5", "analysis/2026-11-05_a1_b0.5"),
-    ("a1_frontier", "configs/semester/a1_frontier_arms.txt", "full_b0.1", "analysis/2026-11-05_a1_frontier"),
-]
+# (name, arms file, reference arm, earlier matched-KL analysis with the sequence-KL D values), one per line of a
+# comparisons file. The default file holds the semester comparisons; a paper-scope file lists the 1.5B ones (P14).
+DEFAULT_COMPARISONS = "configs/semester/comparisons.txt"
+
+
+def read_comparisons(path=DEFAULT_COMPARISONS):
+    """[(name, arms file, reference arm, earlier folder)] from a file with one comparison per line."""
+    lines = [line.split() for line in Path(path).read_text().splitlines() if line.strip() and not line.startswith("#")]
+    assert all(len(parts) == 4 for parts in lines), f"{path}: each line needs 4 fields"
+    return [tuple(parts) for parts in lines]
+
 COLUMNS = ["kl", "kl_per_token", "mean_n_tokens", "truncation_rate", "cosine_distance_v1", "ead_v1"]
 DIVERSITY = ["cosine_distance_v1", "ead_v1"]
 SLOPE_RESAMPLES = 1000
@@ -55,11 +57,15 @@ SLOPE_RESAMPLES = 1000
 
 # ---------------------------------------------------------------- loading
 
-def load_comparisons(runs_dir, reference_eval_dir, delta, columns=COLUMNS):
-    """[(name, {arm: [run arrays]}, reference arm, earlier folder)]. Each run is read once and shared."""
+def load_comparisons(runs_dir, reference_eval_dir, delta, columns=COLUMNS, comparisons=None):
+    """[(name, {arm: [run arrays]}, reference arm, earlier folder)]. Each run is read once and shared.
+
+    `comparisons` is a list from read_comparisons(); None means the semester list.
+    """
+    comparisons = read_comparisons() if comparisons is None else comparisons
     ref = pd.read_parquet(Path(reference_eval_dir) / "metrics_per_prompt.parquet").set_index("prompt_id").sort_index()
     cache, out = {}, []
-    for name, arms_file, reference, earlier in COMPARISONS:
+    for name, arms_file, reference, earlier in comparisons:
         by_arm = {}
         for arm, run_id in read_arms(arms_file):
             run_dir = Path(runs_dir) / run_id
@@ -321,6 +327,7 @@ def main():
     parser.add_argument("--runs-dir", required=True)
     parser.add_argument("--reference-eval-dir", required=True)
     parser.add_argument("--analysis-config", default="configs/analysis.yaml")
+    parser.add_argument("--comparisons", default=DEFAULT_COMPARISONS, help="comparisons file (default: semester)")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     out = Path(args.out)
@@ -328,10 +335,11 @@ def main():
         raise SystemExit(f"{out} exists; analysis outputs are write-once")
     settings = yaml.safe_load(Path(args.analysis_config).read_text())
     delta = settings["delta"]
+    comparison_list = read_comparisons(args.comparisons)
     import matplotlib
     matplotlib.use("Agg")
 
-    comparisons = load_comparisons(args.runs_dir, args.reference_eval_dir, delta)
+    comparisons = load_comparisons(args.runs_dir, args.reference_eval_dir, delta, comparisons=comparison_list)
     arms = unique_arms(comparisons)
     l1 = matched(comparisons, "kl", ["mean_n_tokens", "truncation_rate"], settings)
     l2 = add_sequence_kl_d(matched(comparisons, "kl_per_token", DIVERSITY, settings), comparisons, delta,
@@ -350,7 +358,7 @@ def main():
     (out / "inputs.txt").write_text(f"runs_dir: {args.runs_dir}\nreference_eval_dir: {args.reference_eval_dir}\n"
                                     f"analysis_config: {args.analysis_config}\n"
                                     + "".join(f"{n}: {a} (reference {r}; sequence-KL D from {e})\n"
-                                              for n, a, r, e in COMPARISONS))
+                                              for n, a, r, e in comparison_list))
     text = report(l1, l2, corr, slope_table, gap, settings)
     atomic_write_text(out / "report.md", text)
     print(text)

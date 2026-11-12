@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from loradiv.analysis.length_confound import COMPARISONS, curves_figure, forest, load_comparisons
+from loradiv.analysis.length_confound import DEFAULT_COMPARISONS, read_comparisons, curves_figure, forest, load_comparisons
 from loradiv.analysis.matched_kl import compare, interpolate_first_crossing, shared_grid
 from loradiv.utils import atomic_write_text
 
@@ -165,6 +165,7 @@ def main():
     parser.add_argument("--runs-dir", required=True)
     parser.add_argument("--reference-eval-dir", required=True)
     parser.add_argument("--analysis-config", default="configs/analysis.yaml")
+    parser.add_argument("--comparisons", default=DEFAULT_COMPARISONS, help="comparisons file (default: semester)")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     out = Path(args.out)
@@ -174,7 +175,8 @@ def main():
     import matplotlib
     matplotlib.use("Agg")
 
-    comparisons = load_comparisons(args.runs_dir, args.reference_eval_dir, settings["delta"], COLUMNS)
+    comparison_list = read_comparisons(args.comparisons)
+    comparisons = load_comparisons(args.runs_dir, args.reference_eval_dir, settings["delta"], COLUMNS, comparison_list)
     add_across_input(comparisons, args.runs_dir, args.reference_eval_dir)
     b1, b2, b3 = b1_table(comparisons, settings), b2_table(comparisons, settings), b3_table(comparisons)
 
@@ -187,7 +189,7 @@ def main():
     (out / "inputs.txt").write_text(f"runs_dir: {args.runs_dir}\nreference_eval_dir: {args.reference_eval_dir}\n"
                                     f"analysis_config: {args.analysis_config}\n"
                                     + "".join(f"{n}: {a} (reference {r}; earlier analysis {e})\n"
-                                              for n, a, r, e in COMPARISONS))
+                                              for n, a, r, e in comparison_list))
     text = report(b1, b2, b3, settings)
     atomic_write_text(out / "report.md", text)
     print(text)

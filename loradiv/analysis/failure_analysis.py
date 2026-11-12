@@ -40,10 +40,10 @@ EMBED_LIMIT = 384
 EXAMPLE_KL = 6.0
 
 
-def all_runs():
+def all_runs(arms_files=ARMS_FILES):
     """{run_id: arm label}, one label per run (first arms file that lists it)."""
     runs = {}
-    for f in ARMS_FILES:
+    for f in arms_files:
         for arm, run_id in read_arms(f):
             runs.setdefault(run_id, arm if "_b" in arm else f"{arm}_b0.1")
     return runs
@@ -145,7 +145,7 @@ def first_words(text, n=45):
 
 
 def examples(runs, runs_dir, ref_eval_dir):
-    ids = {arm: rid for rid, arm in runs.items() if rid.endswith(("_s0_be13d0", "_s0_8249a9"))}
+    ids = {arm: rid for rid, arm in runs.items() if "_s0_" in rid}   # the seed-0 run of each arm
     full_dir, lora_dir = Path(runs_dir) / ids["full_b0.1"], Path(runs_dir) / ids["r64_b0.1"]
     (fs, fd), (ls, ld) = closest_step(full_dir, ref_eval_dir, EXAMPLE_KL), closest_step(lora_dir, ref_eval_dir, EXAMPLE_KL)
     ref, full, lora = per_prompt(Path(ref_eval_dir)), per_prompt(fd), per_prompt(ld)
@@ -204,12 +204,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--runs-dir", required=True)
     parser.add_argument("--reference-eval-dir", required=True)
+    parser.add_argument("--arms-files", nargs="+", default=ARMS_FILES, help="arms files (default: semester)")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     out = Path(args.out)
     if out.exists():
         raise SystemExit(f"{out} exists; analysis outputs are write-once")
-    runs = all_runs()
+    runs = all_runs(args.arms_files)
     d1 = movement(runs, args.runs_dir)
     d2_events, d2_summary = kl_decreases(runs, args.runs_dir, args.reference_eval_dir)
     d3 = embedding_coverage(runs, args.runs_dir, args.reference_eval_dir)
@@ -221,7 +222,7 @@ def main():
     d3.to_csv(out / "d3_embedding_coverage.csv", index=False)
     atomic_write_text(out / "d4_examples.md", d4)
     (out / "inputs.txt").write_text(f"runs_dir: {args.runs_dir}\nreference_eval_dir: {args.reference_eval_dir}\n"
-                                    + "".join(f"arms file: {f}\n" for f in ARMS_FILES))
+                                    + "".join(f"arms file: {f}\n" for f in args.arms_files))
     text = report(d1, d2_events, d2_summary, d3)
     atomic_write_text(out / "report.md", text)
     print(text)

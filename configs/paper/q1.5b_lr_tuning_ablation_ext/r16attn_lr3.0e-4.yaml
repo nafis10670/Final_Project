@@ -1,0 +1,13 @@
+# Paper scope, 1.5B ablation LR tuning, D29 edge extension (docs/decisions_paper.md P15): one grid step beyond
+# the edge winner of job K (596268, 596269). Same settings as configs/paper/q1.5b_lr_tuning_ablation/.
+base: ../q1.5b_base.yaml
+treatment:
+  type: lora
+  lora:
+    r: 16
+    target_modules: [q_proj, k_proj, v_proj, o_proj]
+training:
+  learning_rate: 3.0e-4
+  stop_fraction: 0.25
+  n_checkpoints: 0
+  n_early_checkpoints: 0

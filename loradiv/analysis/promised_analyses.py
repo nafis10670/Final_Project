@@ -29,7 +29,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from loradiv.analysis.length_confound import COMPARISONS, curves_figure, forest, load_comparisons, spearman
+from loradiv.analysis.length_confound import DEFAULT_COMPARISONS, read_comparisons, curves_figure, forest, load_comparisons, spearman
 from loradiv.analysis.matched_kl import arm_curve, shared_grid
 from loradiv.utils import atomic_write_text
 
@@ -224,6 +224,7 @@ def main():
     parser.add_argument("--runs-dir", required=True)
     parser.add_argument("--reference-eval-dir", required=True)
     parser.add_argument("--analysis-config", default="configs/analysis.yaml")
+    parser.add_argument("--comparisons", default=DEFAULT_COMPARISONS, help="comparisons file (default: semester)")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     out = Path(args.out)
@@ -233,7 +234,8 @@ def main():
     import matplotlib
     matplotlib.use("Agg")
 
-    comparisons = load_comparisons(args.runs_dir, args.reference_eval_dir, settings["delta"], COLUMNS)
+    comparison_list = read_comparisons(args.comparisons)
+    comparisons = load_comparisons(args.runs_dir, args.reference_eval_dir, settings["delta"], COLUMNS, comparison_list)
     a1 = matched_reward_table(comparisons)
     a2 = concentration_table(comparisons, CONCENTRATION_RESAMPLES, settings["bootstrap"]["seed"], settings["interval_level"])
     a3 = joint_table(comparisons, settings)
@@ -247,7 +249,7 @@ def main():
     (out / "inputs.txt").write_text(f"runs_dir: {args.runs_dir}\nreference_eval_dir: {args.reference_eval_dir}\n"
                                     f"analysis_config: {args.analysis_config}\n"
                                     + "".join(f"{n}: {a} (reference {r}; earlier analysis {e})\n"
-                                              for n, a, r, e in COMPARISONS))
+                                              for n, a, r, e in comparison_list))
     text = report(a1, a2, a3, settings)
     atomic_write_text(out / "report.md", text)
     print(text)

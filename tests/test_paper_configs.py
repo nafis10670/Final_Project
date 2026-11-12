@@ -180,3 +180,23 @@ def test_paper_ablation_lr_tuning_configs_match_the_grid_and_save_no_checkpoints
         run_ids.add(run_dir_for(cfg).name)
     assert {k: sorted(v) for k, v in found.items()} == ABLATION_LR_GRID
     assert len(run_ids) == 24
+
+
+ABLATION_EXTENSION = {  # P15: D29 edge rule after job K, one grid step beyond each edge winner
+    ("full", 0.5): 3e-7, (64, 0.05): 1e-4, (64, 0.5): 1e-6, (4, 0.05): 1e-3, (4, 0.5): 1e-5, ("r16", ATTN): 3e-4,
+}
+
+
+def test_paper_ablation_lr_tuning_extension_configs():
+    paths = run_list("paper/q1.5b_lr_tuning_ablation_ext_runs.txt")
+    assert set(paths) == set((REPO / "configs" / "paper" / "q1.5b_lr_tuning_ablation_ext").glob("*.yaml"))
+    found = {}
+    for path in paths:
+        cfg = resolve_config(load_config(path))
+        t = cfg["training"]
+        assert isinstance(t["learning_rate"], float), path.name
+        assert t["stop_fraction"] == 0.25 and t["n_checkpoints"] == 0 and t["n_early_checkpoints"] == 0
+        assert t["per_device_batch_size"] == 8 and cfg["scope"] == "paper"
+        assert run_prefix(cfg).startswith("q1.5b_lrtune_")
+        found[ablation_key(cfg)] = t["learning_rate"]
+    assert found == ABLATION_EXTENSION
