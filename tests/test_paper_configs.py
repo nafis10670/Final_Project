@@ -138,3 +138,45 @@ def test_paper_main_configs_and_run_lists():
     assert set(pilot) == set(full + lora)                # D15
     assert set(pilot + rest) == set(paths) and not set(pilot) & set(rest)
     assert not any(p.stem.startswith("full") for p in rest)   # every full fine-tuning seed is in the pilot
+
+
+# ---------------------------------------------------------------- ablation LR tuning at 1.5B (P14)
+
+ATTN, MLP = ("k_proj", "o_proj", "q_proj", "v_proj"), ("down_proj", "gate_proj", "up_proj")
+ABLATION_LR_GRID = {  # P14: D39 rule, centered on each arm's 1.5B beta-0.1 learning rate (P7)
+    ("full", 0.05): [1e-6, 3e-6, 1e-5], ("full", 0.5): [1e-6, 3e-6, 1e-5],
+    (64, 0.05): [3e-6, 1e-5, 3e-5], (64, 0.5): [3e-6, 1e-5, 3e-5],
+    (4, 0.05): [3e-5, 1e-4, 3e-4], (4, 0.5): [3e-5, 1e-4, 3e-4],
+    ("r16", ATTN): [1e-5, 3e-5, 1e-4], ("r16", MLP): [1e-5, 3e-5, 1e-4],
+}
+
+
+def ablation_key(cfg):
+    t, tr = cfg["training"], cfg["treatment"]
+    if tr["type"] == "full":
+        return ("full", t["beta"])
+    modules = tr["lora"]["target_modules"]
+    if modules == "all-linear":
+        return (tr["lora"]["r"], t["beta"])
+    assert tr["lora"]["r"] == 16 and t["beta"] == 0.1
+    return ("r16", tuple(sorted(modules)))
+
+
+def test_paper_ablation_lr_tuning_configs_match_the_grid_and_save_no_checkpoints():
+    full = run_list("paper/q1.5b_lr_tuning_ablation_full_runs.txt")
+    lora = run_list("paper/q1.5b_lr_tuning_ablation_lora_runs.txt")
+    assert set(full + lora) == set((REPO / "configs" / "paper" / "q1.5b_lr_tuning_ablation").glob("*.yaml"))
+    found, run_ids = {}, set()
+    for path in full + lora:
+        cfg = resolve_config(load_config(path))
+        t = cfg["training"]
+        assert (cfg["treatment"]["type"] == "full") == (path in full), path.name
+        assert isinstance(t["learning_rate"], float), path.name
+        assert t["stop_fraction"] == 0.25 and t["seed"] == 0 and t["per_device_batch_size"] == 8
+        assert cfg["scope"] == "paper" and run_prefix(cfg).startswith("q1.5b_lrtune_")
+        save, evals, stop = planned_steps(626, t["n_checkpoints"], t["stop_fraction"], t["n_early_checkpoints"])
+        assert save == [] and evals == [stop] and stop == 157
+        found.setdefault(ablation_key(cfg), []).append(t["learning_rate"])
+        run_ids.add(run_dir_for(cfg).name)
+    assert {k: sorted(v) for k, v in found.items()} == ABLATION_LR_GRID
+    assert len(run_ids) == 24

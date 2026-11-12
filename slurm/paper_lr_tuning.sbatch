@@ -8,6 +8,9 @@
 #   sbatch --array=0-11%3 slurm/paper_lr_tuning.sbatch configs/paper/q1.5b_lr_tuning_lora_runs.txt
 # D29 edge extension (P6; one full fine-tuning run and one LoRA run):
 #   sbatch --array=0-1%2 slurm/paper_lr_tuning.sbatch configs/paper/q1.5b_lr_tuning_ext_runs.txt
+# Ablation LR tuning (P14; A1 beta 0.05 and 0.5, A2 placement; 6 full fine-tuning runs and 18 LoRA runs):
+#   sbatch --array=0-5%1  slurm/paper_lr_tuning.sbatch configs/paper/q1.5b_lr_tuning_ablation_full_runs.txt
+#   sbatch --array=0-17%3 slurm/paper_lr_tuning.sbatch configs/paper/q1.5b_lr_tuning_ablation_lora_runs.txt
 #SBATCH --job-name=q1.5b-lrtune
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52

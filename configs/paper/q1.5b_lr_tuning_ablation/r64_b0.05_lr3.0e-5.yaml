@@ -1,0 +1,13 @@
+# Paper scope, 1.5B ablation LR tuning (docs/decisions_paper.md P14; D39 rule: 3 log-spaced LRs, 25% runs,
+# held-out DPO loss at step 157). Grid centered on the arm's 1.5B beta-0.1 learning rate (P7). No checkpoints.
+base: ../q1.5b_base.yaml
+treatment:
+  type: lora
+  lora:
+    r: 64
+training:
+  beta: 0.05
+  learning_rate: 3.0e-5
+  stop_fraction: 0.25
+  n_checkpoints: 0
+  n_early_checkpoints: 0
