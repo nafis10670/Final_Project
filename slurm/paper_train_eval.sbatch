@@ -9,6 +9,9 @@
 #   sbatch --array=0-1%2 slurm/paper_train_eval.sbatch configs/paper/q1.5b_pilot_lora_runs.txt
 #   sbatch --array=<seed> slurm/paper_train_eval.sbatch configs/paper/q1.5b_pilot_full_runs.txt
 #   sbatch --array=0-9%4 slurm/paper_train_eval.sbatch configs/paper/q1.5b_main_rest_runs.txt
+# Ablations A1 and A2 (P16): LoRA runs as one array; full fine-tuning one seed at a time, D35 between them:
+#   sbatch --array=0-17%3 slurm/paper_train_eval.sbatch configs/paper/q1.5b_ablation_lora_runs.txt
+#   sbatch --array=<i> slurm/paper_train_eval.sbatch configs/paper/q1.5b_ablation_full_runs.txt
 #SBATCH --job-name=q1.5b-train-eval
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52

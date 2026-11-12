@@ -8,6 +8,7 @@ change and must be a logged P decision, with this list updated.
 import re
 from pathlib import Path
 
+from loradiv.analysis.matched_kl import check_arm_label
 from loradiv.train import planned_steps, run_dir_for, run_prefix
 from loradiv.utils import load_config, resolve_config
 
@@ -200,3 +201,47 @@ def test_paper_ablation_lr_tuning_extension_configs():
         assert run_prefix(cfg).startswith("q1.5b_lrtune_")
         found[ablation_key(cfg)] = t["learning_rate"]
     assert found == ABLATION_EXTENSION
+
+
+# ---------------------------------------------------------------- A1 and A2 runs at 1.5B (P16)
+
+ABLATION_LR_1P5B = {  # P15 and P16: D29 rule; every edge winner held after the extension (job L, 597198)
+    ("full", 0.05): 3e-6, ("full", 0.5): 1e-6, (64, 0.05): 3e-5, (64, 0.5): 3e-6,
+    (4, 0.05): 3e-4, (4, 0.5): 3e-5, ("r16", ATTN): 1e-4, ("r16", MLP): 3e-5,
+}
+
+
+def test_paper_ablation_configs_and_run_lists():
+    a1, a2 = run_list("paper/q1.5b_a1_runs.txt"), run_list("paper/q1.5b_a2_runs.txt")
+    full, lora = run_list("paper/q1.5b_ablation_full_runs.txt"), run_list("paper/q1.5b_ablation_lora_runs.txt")
+    assert set(a1) == set((REPO / "configs" / "paper" / "q1.5b_a1_beta").glob("*.yaml"))
+    assert set(a2) == set((REPO / "configs" / "paper" / "q1.5b_a2_placement").glob("*.yaml"))
+    assert set(full + lora) == set(a1 + a2) and not set(full) & set(lora)
+    seen, run_ids = set(), set()
+    for path in a1 + a2:
+        cfg = resolve_config(load_config(path))
+        t, tr = cfg["training"], cfg["treatment"]
+        assert (tr["type"] == "full") == (path in full), path.name
+        assert t["learning_rate"] == ABLATION_LR_1P5B[ablation_key(cfg)], path.name
+        assert t["stop_fraction"] == 1.0 and t["n_checkpoints"] == 6 and t["n_early_checkpoints"] == 3
+        assert t["per_device_batch_size"] == 8 and cfg["scope"] == "paper" and run_prefix(cfg).startswith("q1.5b_")
+        seen.add(ablation_key(cfg) + (t["seed"],))
+        run_ids.add(run_dir_for(cfg).name)
+    a1_keys = {(a, b, s) for a in ("full", 64, 4) for b in (0.05, 0.5) for s in (0, 1, 2)}
+    a2_keys = {("r16", m, s) for m in (ATTN, MLP) for s in (0, 1, 2)}
+    assert seen == a1_keys | a2_keys and len(run_ids) == 24
+
+
+def test_paper_ablation_arms_files_match_the_configs():
+    ids = {}
+    for path in run_list("paper/q1.5b_a1_runs.txt") + run_list("paper/q1.5b_a2_runs.txt") + \
+            sorted((REPO / "configs" / "paper" / "q1.5b_main").glob("*.yaml")):
+        cfg = resolve_config(load_config(path))
+        ids[run_dir_for(cfg).name] = cfg
+    for name in ("a1_b0.05", "a1_b0.5", "a1_frontier", "a2", "a2_vs_r16"):
+        pairs = [line.split() for line in (REPO / "configs" / "paper" / f"q1.5b_{name}_arms.txt").read_text().splitlines()
+                 if line.strip() and not line.startswith("#")]
+        assert len(pairs) == 9 and len({a for a, _ in pairs}) == 3, name
+        for arm, run_id in pairs:
+            assert run_id in ids, (name, run_id)
+            check_arm_label(arm, ids[run_id], delta=0.0167)

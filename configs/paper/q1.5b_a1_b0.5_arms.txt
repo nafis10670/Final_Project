@@ -1,0 +1,11 @@
+# 1.5B A1 at beta 0.5: r=4 and r=64 against full fine-tuning at beta 0.5 (reference: full_b0.5).
+# Generated from configs/paper/q1.5b_a1_beta/, q1.5b_a2_placement/ and q1.5b_main_arms.txt with loradiv.train.run_dir_for.
+full_b0.5 q1.5b_full_b0.5_s0_74b5b0
+full_b0.5 q1.5b_full_b0.5_s1_7ef671
+full_b0.5 q1.5b_full_b0.5_s2_62517b
+r4_b0.5 q1.5b_r4_b0.5_s0_39bfed
+r4_b0.5 q1.5b_r4_b0.5_s1_967f65
+r4_b0.5 q1.5b_r4_b0.5_s2_e60fd2
+r64_b0.5 q1.5b_r64_b0.5_s0_b347c6
+r64_b0.5 q1.5b_r64_b0.5_s1_efb12e
+r64_b0.5 q1.5b_r64_b0.5_s2_3164dd

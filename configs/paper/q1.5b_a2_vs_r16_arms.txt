@@ -1,0 +1,11 @@
+# 1.5B A2 exploratory: placements against r=16 on all linear layers (reference: r16).
+# Generated from configs/paper/q1.5b_a1_beta/, q1.5b_a2_placement/ and q1.5b_main_arms.txt with loradiv.train.run_dir_for.
+r16 q1.5b_r16_b0.1_s0_646f29
+r16 q1.5b_r16_b0.1_s1_3b9e9a
+r16 q1.5b_r16_b0.1_s2_693908
+r16attn q1.5b_r16attn_b0.1_s0_26ccd5
+r16attn q1.5b_r16attn_b0.1_s1_6b3876
+r16attn q1.5b_r16attn_b0.1_s2_19ccd9
+r16mlp q1.5b_r16mlp_b0.1_s0_9c9483
+r16mlp q1.5b_r16mlp_b0.1_s1_6e305e
+r16mlp q1.5b_r16mlp_b0.1_s2_9371f9

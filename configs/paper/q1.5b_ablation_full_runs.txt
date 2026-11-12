@@ -1,0 +1,6 @@
+configs/paper/q1.5b_a1_beta/full_b0.05_s0.yaml
+configs/paper/q1.5b_a1_beta/full_b0.05_s1.yaml
+configs/paper/q1.5b_a1_beta/full_b0.05_s2.yaml
+configs/paper/q1.5b_a1_beta/full_b0.5_s0.yaml
+configs/paper/q1.5b_a1_beta/full_b0.5_s1.yaml
+configs/paper/q1.5b_a1_beta/full_b0.5_s2.yaml
