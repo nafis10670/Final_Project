@@ -1,0 +1,25 @@
+# Paper scope, Qwen2.5-1.5B-Instruct: analysis settings (CLAUDE.md Section 5.5; docs/decisions_paper.md P12).
+# Fixed before the 1.5B main-sweep results are read; never changed after. Same settings as configs/analysis.yaml
+# except delta, which follows the semester rule (20% of the full fine-tuning DPO drop) at 1.5B.
+
+# D8 at 1.5B: chosen from step 0 and the 3 full fine-tuning runs only (analysis/2026-11-11_paper_q1.5b_select_metric/).
+primary_metric: cosine_distance_v1
+candidate_scores:           # mean step-0 to final drop / hierarchical bootstrap SE
+  cosine_distance_v1: 18.37
+  vendi_v1: 15.25
+  distinct1_v1: 7.33
+  ead_v1: -3.04             # excluded: score <= 0 (EAD rises under DPO at 1.5B)
+  distinct2_v1: null        # undefined: prompt nb_curated-98 has no 2-grams in two seeds' final samples
+
+# Equivalence margin in primary-metric units. 0.0167 = 20% of the 1.5B full fine-tuning drop (0.0836), the D38 rule.
+# A/A SE of D with shared prompt draws: 0.0018 to 0.0028 (analysis/2026-11-11_paper_q1.5b_delta/).
+delta: 0.0167               # Nafis, 2026-11-11 (P12)
+interval_level: 0.90        # two one-sided tests at alpha = 0.05 (D38)
+
+# Matched-KL and matched-reward curves (D33).
+reference_arm: full
+grid_points: 50
+bootstrap:
+  n_resamples: 10000
+  seed: 0
+prompt_resampling: shared   # D36

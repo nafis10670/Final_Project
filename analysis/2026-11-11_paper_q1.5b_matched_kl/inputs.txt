@@ -1,0 +1,23 @@
+runs_dir: backups/gaivi/runs
+arms: configs/paper/q1.5b_main_arms.txt
+reference_arm: full
+reference_eval_dir: backups/gaivi/runs/q1.5b_ref_52b8a2/eval/step_0
+analysis_config: configs/paper/q1.5b_analysis.yaml
+
+# Arms and run IDs of the 1.5B main sweep, for loradiv.analysis.matched_kl ("<arm> <run_id>").
+# Generated from configs/paper/q1.5b_main/ with loradiv.train.run_dir_for.
+full q1.5b_full_b0.1_s0_d6d4fb
+full q1.5b_full_b0.1_s1_1b9d7e
+full q1.5b_full_b0.1_s2_61676e
+r1 q1.5b_r1_b0.1_s0_fab9c5
+r1 q1.5b_r1_b0.1_s1_292e7e
+r1 q1.5b_r1_b0.1_s2_4bac59
+r4 q1.5b_r4_b0.1_s0_836934
+r4 q1.5b_r4_b0.1_s1_85078f
+r4 q1.5b_r4_b0.1_s2_0115a1
+r16 q1.5b_r16_b0.1_s0_646f29
+r16 q1.5b_r16_b0.1_s1_3b9e9a
+r16 q1.5b_r16_b0.1_s2_693908
+r64 q1.5b_r64_b0.1_s0_225946
+r64 q1.5b_r64_b0.1_s1_5a6524
+r64 q1.5b_r64_b0.1_s2_7ee5f9
