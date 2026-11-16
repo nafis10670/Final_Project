@@ -30,7 +30,12 @@ export LORADIV_VLLM_PYTHON=$HOME/.conda/envs/lora-div-vllm-cu129/bin/python   # 
 export HF_HOME=/general/nafisazad/hf
 export HF_DATASETS_CACHE=$HF_HOME/datasets
 export TORCH_HOME=$HF_HOME/torch
-export LORADIV_RUNS_DIR=/data/nafisazad/lora-div/runs
+# P22: STORE_DIR selects the file system for this run (default /data). Pass another with
+#   sbatch --export=ALL,STORE_DIR=/general/nafisazad/lora-div ...   (each file system has its own 100 GB quota)
+# The run ID does not depend on the path (config_hash skips "paths").
+STORE_DIR=${STORE_DIR:-/data/nafisazad/lora-div}
+export LORADIV_RUNS_DIR=$STORE_DIR/runs
+mkdir -p "$LORADIV_RUNS_DIR"
 export TMPDIR=$HOME/tmp PIP_CACHE_DIR=$HOME/.cache/pip CONDA_PKGS_DIRS=$HOME/.conda/pkgs   # /tmp quota is 2 GB
 mkdir -p "$TMPDIR" "$PIP_CACHE_DIR" "$CONDA_PKGS_DIRS"
 # P11: vLLM, Triton and TorchInductor compile caches go to a per-task folder on /data, removed when the task ends.
@@ -39,8 +44,9 @@ JOB_CACHE=/data/nafisazad/lora-div/cache/$SLURM_JOB_ID
 export VLLM_CACHE_ROOT=$JOB_CACHE/vllm TRITON_CACHE_DIR=$JOB_CACHE/triton TORCHINDUCTOR_CACHE_DIR=$JOB_CACHE/inductor
 mkdir -p "$VLLM_CACHE_ROOT" "$TRITON_CACHE_DIR" "$TORCHINDUCTOR_CACHE_DIR"
 trap 'rm -rf "$JOB_CACHE"' EXIT
-REF_EVAL_DIR=$LORADIV_RUNS_DIR/q1.5b_ref_52b8a2/eval/step_0   # 1.5B step-0 reference, job 586777 (P3)
-MAX_USED_MB=35000   # 35 GB + a 59 GB peak stays under the 100 GB /data quota
+REF_EVAL_DIR=/data/nafisazad/lora-div/runs/q1.5b_ref_52b8a2/eval/step_0   # 1.5B step-0 reference, job 586777 (P3)
+MAX_USED_MB=35000   # 35 GB + a 59 GB peak stays under the 100 GB quota of the file system
+QUOTA_DIR=$(dirname "$STORE_DIR")   # the user's top folder on that file system (/data/nafisazad or /general/nafisazad)
 
 cd "$HOME/lora-div"
 RUN_LIST=$1
@@ -55,8 +61,8 @@ python -m pytest tests/test_train_plan.py tests/test_paper_configs.py -q
 RUN_DIR=$(python -m loradiv.train --config "$CFG" --print-run-dir)
 echo "run dir: $RUN_DIR"
 
-USED_MB=$(du -sm /data/nafisazad/lora-div | cut -f1)
-echo "/data/nafisazad/lora-div: $USED_MB MB"
+USED_MB=$(du -sm "$QUOTA_DIR" | cut -f1)
+echo "$QUOTA_DIR: $USED_MB MB"
 case "$(basename "$CFG")" in
     full_*)
         if [ ! -d "$RUN_DIR/checkpoints" ] && [ "$USED_MB" -gt "$MAX_USED_MB" ]; then
