@@ -194,3 +194,7 @@ write_up/
 # Default local run directory (smoke test and fallback without LORADIV_RUNS_DIR)
 runs/
 docs/
+# Presentation material and course guidelines (local only, never committed)
+Presentation Material/
+CIS6930_Project_Guidelines*.pdf
+deep-research-report.md
