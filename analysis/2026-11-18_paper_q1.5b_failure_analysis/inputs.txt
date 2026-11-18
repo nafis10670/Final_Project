@@ -1,0 +1,6 @@
+runs_dir: backups/gaivi/runs
+reference_eval_dir: backups/gaivi/runs/q1.5b_ref_52b8a2/eval/step_0
+arms file: configs/paper/q1.5b_main_arms.txt
+arms file: configs/paper/q1.5b_a2_arms.txt
+arms file: configs/paper/q1.5b_a1_b0.05_arms.txt
+arms file: configs/paper/q1.5b_a1_b0.5_arms.txt

@@ -198,3 +198,6 @@ docs/
 Presentation Material/
 CIS6930_Project_Guidelines*.pdf
 deep-research-report.md
+
+# Superseded 1.5B preview analyses (2026-11-14); replaced by the final runs, not to be committed
+analysis/2026-11-14_paper_q1.5b_preview_*/
