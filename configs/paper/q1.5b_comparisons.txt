@@ -1,8 +1,8 @@
 # 1.5B comparisons for the length-confound, promised-analyses and metrics-report scripts (--comparisons; P14).
 # One per line: <name> <arms file> <reference arm> <earlier matched-KL folder with the sequence-KL D values>
 main configs/paper/q1.5b_main_arms.txt full analysis/2026-11-11_paper_q1.5b_matched_kl
-a2 configs/paper/q1.5b_a2_arms.txt full analysis/<date>_paper_q1.5b_a2
-a2_vs_r16 configs/paper/q1.5b_a2_vs_r16_arms.txt r16 analysis/<date>_paper_q1.5b_a2_vs_r16
-a1_b0.05 configs/paper/q1.5b_a1_b0.05_arms.txt full_b0.05 analysis/<date>_paper_q1.5b_a1_b0.05
-a1_b0.5 configs/paper/q1.5b_a1_b0.5_arms.txt full_b0.5 analysis/<date>_paper_q1.5b_a1_b0.5
-a1_frontier configs/paper/q1.5b_a1_frontier_arms.txt full_b0.1 analysis/<date>_paper_q1.5b_a1_frontier
+a2 configs/paper/q1.5b_a2_arms.txt full analysis/2026-11-14_paper_q1.5b_a2
+a2_vs_r16 configs/paper/q1.5b_a2_vs_r16_arms.txt r16 analysis/2026-11-14_paper_q1.5b_a2_vs_r16
+a1_b0.05 configs/paper/q1.5b_a1_b0.05_arms.txt full_b0.05 analysis/2026-11-17_paper_q1.5b_a1_b0.05
+a1_b0.5 configs/paper/q1.5b_a1_b0.5_arms.txt full_b0.5 analysis/2026-11-17_paper_q1.5b_a1_b0.5
+a1_frontier configs/paper/q1.5b_a1_frontier_arms.txt full_b0.1 analysis/2026-11-17_paper_q1.5b_a1_frontier
