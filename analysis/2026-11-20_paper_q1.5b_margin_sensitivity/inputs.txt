@@ -1,0 +1,9 @@
+analysis_config: configs/paper/q1.5b_analysis.yaml
+comparisons: configs/paper/q1.5b_comparisons.txt
+drop from: analysis/2026-11-11_paper_q1.5b_matched_kl/run_curves.csv
+main: analysis/2026-11-11_paper_q1.5b_matched_kl
+a2: analysis/2026-11-14_paper_q1.5b_a2
+a2_vs_r16: analysis/2026-11-14_paper_q1.5b_a2_vs_r16
+a1_b0.05: analysis/2026-11-17_paper_q1.5b_a1_b0.05
+a1_b0.5: analysis/2026-11-17_paper_q1.5b_a1_b0.5
+a1_frontier: analysis/2026-11-17_paper_q1.5b_a1_frontier

@@ -1,0 +1,10 @@
+runs_dir: backups/gaivi/runs
+reference_eval_dir: backups/gaivi/runs/ref_a4f963/eval/step_0
+analysis_config: configs/analysis.yaml
+comparisons: configs/semester/comparisons.txt
+main: configs/semester/main_arms.txt (reference full; matched-KL D from analysis/2026-11-03_matched_kl)
+a2: configs/semester/a2_arms.txt (reference full; matched-KL D from analysis/2026-11-05_a2)
+a2_vs_r16: configs/semester/a2_vs_r16_arms.txt (reference r16; matched-KL D from analysis/2026-11-05_a2_vs_r16)
+a1_b0.05: configs/semester/a1_b0.05_arms.txt (reference full_b0.05; matched-KL D from analysis/2026-11-05_a1_b0.05)
+a1_b0.5: configs/semester/a1_b0.5_arms.txt (reference full_b0.5; matched-KL D from analysis/2026-11-05_a1_b0.5)
+a1_frontier: configs/semester/a1_frontier_arms.txt (reference full_b0.1; matched-KL D from analysis/2026-11-05_a1_frontier)

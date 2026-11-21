@@ -1,0 +1,9 @@
+analysis_config: configs/analysis.yaml
+comparisons: configs/semester/comparisons.txt
+drop from: analysis/2026-11-03_matched_kl/run_curves.csv
+main: analysis/2026-11-03_matched_kl
+a2: analysis/2026-11-05_a2
+a2_vs_r16: analysis/2026-11-05_a2_vs_r16
+a1_b0.05: analysis/2026-11-05_a1_b0.05
+a1_b0.5: analysis/2026-11-05_a1_b0.5
+a1_frontier: analysis/2026-11-05_a1_frontier

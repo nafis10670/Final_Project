@@ -1,0 +1,10 @@
+runs_dir: backups/gaivi/runs
+reference_eval_dir: backups/gaivi/runs/q1.5b_ref_52b8a2/eval/step_0
+analysis_config: configs/paper/q1.5b_analysis.yaml
+comparisons: configs/paper/q1.5b_comparisons.txt
+main: configs/paper/q1.5b_main_arms.txt (reference full; matched-KL D from analysis/2026-11-11_paper_q1.5b_matched_kl)
+a2: configs/paper/q1.5b_a2_arms.txt (reference full; matched-KL D from analysis/2026-11-14_paper_q1.5b_a2)
+a2_vs_r16: configs/paper/q1.5b_a2_vs_r16_arms.txt (reference r16; matched-KL D from analysis/2026-11-14_paper_q1.5b_a2_vs_r16)
+a1_b0.05: configs/paper/q1.5b_a1_b0.05_arms.txt (reference full_b0.05; matched-KL D from analysis/2026-11-17_paper_q1.5b_a1_b0.05)
+a1_b0.5: configs/paper/q1.5b_a1_b0.5_arms.txt (reference full_b0.5; matched-KL D from analysis/2026-11-17_paper_q1.5b_a1_b0.5)
+a1_frontier: configs/paper/q1.5b_a1_frontier_arms.txt (reference full_b0.1; matched-KL D from analysis/2026-11-17_paper_q1.5b_a1_frontier)
