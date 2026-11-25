@@ -21,6 +21,7 @@ conda activate lora-div
 export HF_HOME=/general/nafisazad/hf
 export HF_DATASETS_CACHE=$HF_HOME/datasets
 export TORCH_HOME=$HF_HOME/torch
+export HF_HUB_OFFLINE=1   # models are pre-downloaded at the pinned revisions; no Hub calls
 export TMPDIR=$HOME/tmp PIP_CACHE_DIR=$HOME/.cache/pip CONDA_PKGS_DIRS=$HOME/.conda/pkgs   # /tmp quota is 2 GB
 mkdir -p "$TMPDIR"
 

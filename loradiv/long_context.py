@@ -35,10 +35,12 @@ from loradiv.utils import atomic_path, atomic_write_json
 
 # Pinned on 2026-11-25 from the Hugging Face API (sha of main). Both load natively (no trust_remote_code) and are
 # Apache-2.0. No prompt: Qwen3-Embedding's default is its "document" mode (empty prompt), used for every text,
-# which keeps the similarity symmetric. max_seq_length 2048 covers the longest response (1,024 Qwen2.5 tokens).
+# which keeps the similarity symmetric. max_seq_length: the longest response is 1,024 Qwen2.5 tokens (1,029 in
+# Qwen3's tokenizer), but the ModernBERT tokenizer split one step-0 response into 2,101 tokens (timing job 636255),
+# so gte uses its native 8,192.
 MODELS = {
     "gte": {"model": "Alibaba-NLP/gte-modernbert-base", "revision": "e7f32e3c00f91d699e8c43b53106206bcc72bb22",
-            "dtype": "float32", "max_seq_length": 2048, "batch_size": 32},
+            "dtype": "float32", "max_seq_length": 8192, "batch_size": 32},
     "qwen3": {"model": "Qwen/Qwen3-Embedding-0.6B", "revision": "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
               "dtype": "bfloat16", "max_seq_length": 2048, "batch_size": 32},
 }
