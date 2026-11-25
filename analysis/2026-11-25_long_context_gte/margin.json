@@ -1,0 +1,13 @@
+{
+  "delta": 0.007549575010950067,
+  "drop": 0.03774787505475033,
+  "full_runs": 3,
+  "key": "gte",
+  "metric": "cosine_distance_gte",
+  "settings_from": "configs/analysis.yaml",
+  "share": 0.2,
+  "step0_mean": 0.2610107554561423,
+  "step0_n_over_max": 0,
+  "v1_drop": 0.0767037979410457,
+  "v1_step0_mean": 0.38512876238242183
+}

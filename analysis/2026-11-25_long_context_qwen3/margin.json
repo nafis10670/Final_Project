@@ -1,0 +1,13 @@
+{
+  "delta": 0.012535252614233973,
+  "drop": 0.06267626307116986,
+  "full_runs": 3,
+  "key": "qwen3",
+  "metric": "cosine_distance_qwen3",
+  "settings_from": "configs/analysis.yaml",
+  "share": 0.2,
+  "step0_mean": 0.3888223639302371,
+  "step0_n_over_max": 0,
+  "v1_drop": 0.0767037979410457,
+  "v1_step0_mean": 0.38512876238242183
+}

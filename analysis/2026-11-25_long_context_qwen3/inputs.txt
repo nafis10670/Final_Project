@@ -1,0 +1,5 @@
+lc_root: backups/gaivi/long_context
+runs_dir: backups/gaivi/runs
+reference_eval_dir: backups/gaivi/runs/ref_a4f963/eval/step_0
+analysis_config: configs/analysis.yaml
+comparisons: configs/semester/comparisons.txt
