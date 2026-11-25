@@ -5,6 +5,8 @@
 # Submit from the repo root on the GAIVI login node, one job per model key (gte or qwen3):
 #   timing:  sbatch --export=ALL,MAX_EVALS=1 slurm/long_context.sbatch gte configs/semester/long_context_runs.txt
 #   full:    sbatch slurm/long_context.sbatch gte configs/semester/long_context_runs.txt
+#   sharded: sbatch --array=0-1 slurm/long_context.sbatch gte configs/semester/long_context_runs.txt
+#            (task i embeds checkpoints i, i+N, ... of the run list, N = number of array tasks)
 #SBATCH --job-name=long-context
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52
@@ -12,7 +14,7 @@
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=64G
 #SBATCH --time=08:00:00
-#SBATCH --output=/data/nafisazad/lora-div/slurm/%x-%j.out
+#SBATCH --output=/data/nafisazad/lora-div/slurm/%x-%A_%a.out
 
 set -euo pipefail
 
@@ -29,10 +31,13 @@ KEY=$1
 RUN_LIST=$2
 EXTRA=()
 if [ -n "${MAX_EVALS:-}" ]; then EXTRA=(--max-evals "$MAX_EVALS"); fi
+if [ -n "${SLURM_ARRAY_TASK_COUNT:-}" ]; then
+    EXTRA+=(--shard "$SLURM_ARRAY_TASK_ID" --num-shards "$SLURM_ARRAY_TASK_COUNT")
+fi
 
 cd "$HOME/lora-div"
 echo "commit: $(git rev-parse HEAD)  dirty files: $(git status --porcelain | wc -l)"
-echo "host: $(hostname)  job: $SLURM_JOB_ID  key: $KEY  run list: $RUN_LIST"
+echo "host: $(hostname)  job: ${SLURM_ARRAY_JOB_ID:-$SLURM_JOB_ID}_${SLURM_ARRAY_TASK_ID:-}  key: $KEY  run list: $RUN_LIST"
 nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv
 
 python -m pytest tests/test_long_context.py -q

@@ -7,7 +7,7 @@ import pandas as pd
 
 from loradiv import diversity
 from loradiv.analysis.long_context_check import drop_and_margin
-from loradiv.long_context import MODELS, embed_step, eval_steps, per_prompt_table, read_run_list
+from loradiv.long_context import MODELS, embed_step, eval_steps, per_prompt_table, read_run_list, work_items
 
 
 def test_models_are_pinned():
@@ -66,3 +66,13 @@ def test_margin_is_20_percent_of_the_full_fine_tuning_drop():
     runs = [{"m": np.array([[0.40, 0.40], [0.30, 0.32]])}, {"m": np.array([[0.40, 0.40], [0.34, 0.32]])}]
     drop, delta = drop_and_margin(runs, "m")
     assert np.isclose(drop, 0.08) and np.isclose(delta, 0.016)
+
+
+def test_shards_split_every_checkpoint_once(tmp_path):
+    for run in ("ref", "r1"):
+        for s in (0, 13, 26) if run == "r1" else (0,):
+            (tmp_path / run / "eval" / f"step_{s}").mkdir(parents=True)
+    every = [(r, s) for r, s, _ in work_items(["ref", "r1"], tmp_path)]
+    shards = [[(r, s) for r, s, _ in work_items(["ref", "r1"], tmp_path, i, 2)] for i in range(2)]
+    assert every == [("ref", 0), ("r1", 0), ("r1", 13), ("r1", 26)]
+    assert shards == [[("ref", 0), ("r1", 13)], [("r1", 0), ("r1", 26)]]

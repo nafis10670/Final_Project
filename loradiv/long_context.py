@@ -106,6 +106,13 @@ def embed_step(model, key, eval_dir, out_dir):
     return meta
 
 
+def work_items(run_ids, runs_dir, shard=0, num_shards=1):
+    """[(run_id, step, eval dir)] for this shard: every checkpoint of the run list, taken round-robin, so that
+    shards get a similar mix of short (early) and long (late) checkpoints."""
+    items = [(run_id, step, eval_dir) for run_id in run_ids for step, eval_dir in eval_steps(Path(runs_dir) / run_id)]
+    return items[shard::num_shards]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--key", required=True, choices=sorted(MODELS))
@@ -113,22 +120,26 @@ def main():
     parser.add_argument("--runs-dir", required=True)
     parser.add_argument("--out-root", required=True)
     parser.add_argument("--max-evals", type=int, default=None, help="stop after this many new evaluations (timing)")
+    parser.add_argument("--shard", type=int, default=0, help="this task's share of the checkpoints (0-based)")
+    parser.add_argument("--num-shards", type=int, default=1)
     args = parser.parse_args()
+    assert 0 <= args.shard < args.num_shards
+    items = work_items(read_run_list(args.run_list), args.runs_dir, args.shard, args.num_shards)
     model = load_model(args.key)
-    print(json.dumps({"key": args.key, **MODELS[args.key]}))
+    print(json.dumps({"key": args.key, "shard": args.shard, "num_shards": args.num_shards, "n_items": len(items),
+                      **MODELS[args.key]}))
     done = 0
-    for run_id in read_run_list(args.run_list):
-        for step, eval_dir in eval_steps(Path(args.runs_dir) / run_id):
-            out_dir = Path(args.out_root) / args.key / run_id / f"step_{step}"
-            if (out_dir / "meta.json").exists():
-                continue
-            meta = embed_step(model, args.key, eval_dir, out_dir)
-            print(f"{run_id} step {step}: {meta['seconds']} s, {meta['n_over_max']} over max, "
-                  f"max {meta['max_tokens']} tokens", flush=True)
-            done += 1
-            if args.max_evals is not None and done >= args.max_evals:
-                print(f"stopped after {done} evaluations (--max-evals)")
-                return
+    for run_id, step, eval_dir in items:
+        out_dir = Path(args.out_root) / args.key / run_id / f"step_{step}"
+        if (out_dir / "meta.json").exists():
+            continue
+        meta = embed_step(model, args.key, eval_dir, out_dir)
+        print(f"{run_id} step {step}: {meta['seconds']} s, {meta['n_over_max']} over max, "
+              f"max {meta['max_tokens']} tokens", flush=True)
+        done += 1
+        if args.max_evals is not None and done >= args.max_evals:
+            print(f"stopped after {done} evaluations (--max-evals)")
+            return
     print(f"done: {done} new evaluations")
 
 
