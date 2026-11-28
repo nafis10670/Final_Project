@@ -1,0 +1,136 @@
+{
+  "config": "configs/paper/o1bsft_base.yaml",
+  "eval_prompts": {
+    "bad_bos": [],
+    "bad_date": [],
+    "example": "<|endoftext|><|user|>\nTell me a story in five sentences about a girl and her dog.\n<|assistant|>\n",
+    "max_tokens": 373,
+    "n": 200,
+    "over_max_prompt_length": 0
+  },
+  "failures": [],
+  "lengths": {
+    "train": {
+      "longest_pair_tokens": 1195,
+      "n": 10000,
+      "pair_over_max_length": 11,
+      "pair_over_max_length_rate": 0.0011,
+      "prompt_over_max_prompt_length": 19
+    },
+    "val": {
+      "longest_pair_tokens": 1044,
+      "n": 500,
+      "pair_over_max_length": 1,
+      "pair_over_max_length_rate": 0.002,
+      "prompt_over_max_prompt_length": 1
+    }
+  },
+  "model": {
+    "name": "allenai/OLMo-2-0425-1B-SFT",
+    "revision": "0d85a3d037876ce6ac7d4311d994400fc66ac27f"
+  },
+  "trl": {
+    "eos_token": "<|endoftext|>",
+    "example_chosen_tail": " will do my best to help.<|endoftext|>",
+    "keys": [
+      "chosen",
+      "chosen_ids",
+      "prompt",
+      "prompt_ids",
+      "rejected",
+      "rejected_ids"
+    ],
+    "pad_token": "<|pad|>",
+    "pad_token_id": 100277,
+    "rows": [
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      }
+    ]
+  }
+}

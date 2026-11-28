@@ -1,0 +1,80 @@
+{
+  "dataset": "allenai/tulu-3-sft-olmo-2-mixture-0225",
+  "n_external_pairs": 866128,
+  "n_external_unique_prompts": 789163,
+  "overlap": {
+    "eval_noveltybench_curated": {
+      "exact": 0,
+      "exact_by_source": {},
+      "exact_examples": [],
+      "exact_rate": 0.0,
+      "n": 100,
+      "prefix_examples": [],
+      "prefix_only": 0
+    },
+    "eval_ultrafeedback_test_prefs": {
+      "exact": 1,
+      "exact_by_source": {
+        "ai2-adapt-dev/tulu_v3.9_wildchat_100k": 1
+      },
+      "exact_examples": [
+        "uf_afaa6b41245428f1a769c171efa15c3be7735dee632e9ddd725b4506d6c6f2b6"
+      ],
+      "exact_rate": 0.01,
+      "n": 100,
+      "prefix_examples": [],
+      "prefix_only": 0
+    },
+    "train": {
+      "exact": 58,
+      "exact_by_source": {
+        "ai2-adapt-dev/flan_v2_converted": 56,
+        "ai2-adapt-dev/no_robots_converted": 1,
+        "ai2-adapt-dev/oasst1_converted": 1,
+        "ai2-adapt-dev/tulu_v3.9_wildchat_100k": 2
+      },
+      "exact_examples": [
+        "9388f4df3438cd81e053b5779010f7dfffac1744c6042b0ebf83de082afea129",
+        "bb9e1ccfe96ee599447001c58aa0326aa2f77e80e8f550706e5acd6adcff3ee5",
+        "e4eaf0c71a8e5822676345592e027279a53379bd9cdf535afab6cecb67974795",
+        "d9065371a28824b0dd51b3d46f2d7dbbeeda2d5c0394e9bfef8767eb1e8bf035",
+        "a017ef8014d189e2c986e0f3061293e561b35eeceed3b348acb81b168b2b7926"
+      ],
+      "exact_rate": 0.0058,
+      "n": 10000,
+      "prefix_examples": [
+        "61959ba2d67d23fc200d835d99ea31650e637822746c451adcd4500760e4407f",
+        "15d1426537c3f8aac3af6fca80b465ec2aff6edf84ea4a023277455efa90b613",
+        "0fd8aaecee72b0b93f3daef4be8cb78c33373c6b04e9aea17aebbbc0a0a5f935",
+        "e617a81306e9737aec4b7669078929d74a341dadfdb8e4561202ab04035ffbb6",
+        "f5819e3beee87c5c18aac3abef391db0c12cd27a3e5f48406788f2ea2725df47"
+      ],
+      "prefix_only": 1878
+    },
+    "val": {
+      "exact": 4,
+      "exact_by_source": {
+        "ai2-adapt-dev/flan_v2_converted": 3,
+        "ai2-adapt-dev/tulu_v3.9_wildchat_100k": 1
+      },
+      "exact_examples": [
+        "eb68eaf75166a4b188fadd44630692ec3451150157d0cf7d04d57c9e16c7d0e1",
+        "76d58e85844f7ce2b17e6f3faa7d5ad518b7992d92554eef3e8fb78bc2187c6e",
+        "9963921433522f7daa98e3ee6b776e92f1f5d0299933189b1b2b7d7773bd35f1",
+        "e5684057540c5493455ce6388057f23a29f7db4644573277b09849dcfa39bfc9"
+      ],
+      "exact_rate": 0.008,
+      "n": 500,
+      "prefix_examples": [
+        "cecd85c646bfcfe2f8374bb6d1f4c0b051976b25c4266467b1e43da50bff254b",
+        "1558f92471214b31ec1af68de0aea71c92c337990df905ce0e9a0a51d541d81f",
+        "738341a93c391f24a39ce8adf361b31d35479ce73cc69a5f744827ca2a0ae6a1",
+        "ba2e31d9f08cde780c9eccd2d473c67712e809287d44b07056e49ffc3e002fc2",
+        "942a7212b84fe81395d7647db65d701d9926d44f6bb84d926326515edf2d86f8"
+      ],
+      "prefix_only": 106
+    }
+  },
+  "prefix_chars": 100,
+  "revision": "d91a0785ade02942520280fb484866fce41e448f"
+}
