@@ -38,11 +38,12 @@ nvidia-smi --query-gpu=index,name,driver_version,memory.used,memory.total --form
 
 python -m pytest -q tests   # full suite: shared code must keep passing (CLAUDE.md Section 8)
 
+# P34: original/* (Meta-format Llama weights) is never downloaded, so it is excluded here too.
 # Download the pinned 1.5B snapshot once (a no-op if the cache already has it; the HF cache locks per file).
 python -c "
 from huggingface_hub import snapshot_download
 from loradiv.utils import load_config
 m = load_config('$CFG')['model']
-print('model snapshot:', snapshot_download(m['name'], revision=m['revision']))"
+print('model snapshot:', snapshot_download(m['name'], revision=m['revision'], ignore_patterns=['original/*']))"
 
 python -m loradiv.timing --config "$CFG"

@@ -45,7 +45,7 @@ python -c "
 from huggingface_hub import snapshot_download
 from loradiv.utils import load_config
 m = load_config('$CFG')['model']
-print('model snapshot:', snapshot_download(m['name'], revision=m['revision']))"
+print('model snapshot:', snapshot_download(m['name'], revision=m['revision'], ignore_patterns=['original/*']))"
 
 # The run ID names the model (<run_tag>_ref_<hash>, e.g. q1.5b_ref_52b8a2); evaluate.py's default would be ref_<hash>.
 REF_ID=$(python -c "
