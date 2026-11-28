@@ -1,0 +1,17 @@
+# Paper scope (CLAUDE.md Section 8; docs/decisions_paper.md P37): OLMo-2-0425-1B-Instruct, candidate second model
+# family, tested at step 0 against Llama-3.2-1B (P35 degeneration). The 1B model is both the initial policy and the
+# frozen reference. Everything else is the frozen semester protocol from configs/base.yaml, with the same data files
+# (P30). No tokenizer fixes: the OLMo 2 template has no date and the tokenizer has a pad token (<|pad|>, ID 100277).
+# Only the keys below differ; tests/test_paper_configs.py fails if any other key changes.
+base: ../base.yaml
+
+scope: paper
+
+run_tag: o1b
+
+model:
+  name: allenai/OLMo-2-0425-1B-Instruct
+  revision: 48d788eca847d4d7548f375ad03d3c9312f6139e   # P37: Hugging Face main on 2026-11-28 (Apache 2.0, not gated)
+
+training:
+  per_device_batch_size: 16   # P37: as Llama (P36); a timing job confirms it if OLMo is chosen (D28)

@@ -16,4 +16,4 @@ model:
   pad_token: "<|finetune_right_pad_id|>"   # P29: Meta's reserved pad token (ID 128004); never EOS
 
 training:
-  per_device_batch_size: 8   # P4 rule, as at 1.5B; the timing job confirms it fits (D28)
+  per_device_batch_size: 16   # P36: job 642000, full fine-tuning 38.04 GB peak at 16 (D28 limit 42.69 GB); gradient accumulation 2

@@ -86,7 +86,9 @@ def trl_part(tok, cfg, n_pairs, out_dir):
         for side in ("chosen", "rejected"):
             r = list(row[f"{side}_ids"])
             full = p + r
-            rec[f"{side}_bos_count"] = full.count(tok.bos_token_id)
+            # P37: OLMo 2 uses one token as BOS and EOS, so the final EOS is not counted as a BOS.
+            body = full[:-1] if r and r[-1] == eos else full
+            rec[f"{side}_bos_count"] = body.count(tok.bos_token_id)
             rec[f"{side}_ends_with_eos"] = len(r) > 0 and r[-1] == eos
             rec[f"{side}_double_eos"] = len(r) > 1 and r[-2] == eos and r[-1] == eos
             rec[f"{side}_has_pad"] = pad in full

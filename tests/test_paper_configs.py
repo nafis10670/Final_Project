@@ -275,3 +275,23 @@ def test_tokenizer_fix_keys_only_in_the_llama_config():
     for path in (SEMESTER_BASE, PAPER_BASE):
         model = load_config(path)["model"]
         assert "chat_template_date" not in model and "pad_token" not in model
+
+
+# ---------------------------------------------------------------- OLMo-2-1B, candidate second family (P37)
+
+OLMO_BASE = REPO / "configs" / "paper" / "o1b_base.yaml"
+
+
+def test_olmo_base_changes_only_scope_tag_and_model():
+    semester = flatten(load_config(SEMESTER_BASE))
+    olmo = flatten(load_config(OLMO_BASE))
+    changed = {k for k in semester.keys() | olmo.keys() if semester.get(k, MISSING) != olmo.get(k, MISSING)}
+    assert changed <= ALLOWED_CHANGES, f"protocol keys changed: {sorted(changed - ALLOWED_CHANGES)}"
+
+
+def test_olmo_base_values():
+    cfg = load_config(OLMO_BASE)
+    assert cfg["scope"] == "paper" and cfg["run_tag"] == "o1b"
+    assert cfg["model"]["name"] == "allenai/OLMo-2-0425-1B-Instruct"
+    assert cfg["model"]["revision"] == "48d788eca847d4d7548f375ad03d3c9312f6139e"
+    assert run_prefix(resolve_config(cfg)) == "o1b_r16_b0.1_s0"
