@@ -8,6 +8,7 @@
 # Run directory: $LORADIV_RUNS_DIR/q1.5b_ref_<config hash>/ (scope.txt says "paper").
 # Resumable: every stage skips if its .done marker exists.
 # Submit from the repo root on the GAIVI login node:  sbatch slurm/paper_step0.sbatch
+# Llama-3.2-1B (P33):  sbatch --job-name=l1b-step0 slurm/paper_step0.sbatch configs/paper/l1b_base.yaml
 #SBATCH --job-name=q1.5b-step0
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52
@@ -26,10 +27,11 @@ export LORADIV_VLLM_PYTHON=$HOME/.conda/envs/lora-div-vllm-cu129/bin/python   # 
 export HF_HOME=/general/nafisazad/hf
 export HF_DATASETS_CACHE=$HF_HOME/datasets
 export TORCH_HOME=$HF_HOME/torch
+export HF_HUB_OFFLINE=1   # models are pre-downloaded at the pinned revisions (Llama is gated, P31)
 export LORADIV_RUNS_DIR=/data/nafisazad/lora-div/runs
 export TMPDIR=$HOME/tmp PIP_CACHE_DIR=$HOME/.cache/pip CONDA_PKGS_DIRS=$HOME/.conda/pkgs   # /tmp quota is 2 GB
 mkdir -p "$TMPDIR" "$PIP_CACHE_DIR" "$CONDA_PKGS_DIRS"
-CFG=configs/paper/q1.5b_base.yaml
+CFG=${1:-configs/paper/q1.5b_base.yaml}   # P33: any paper base config, for example configs/paper/l1b_base.yaml
 REF_05B=$LORADIV_RUNS_DIR/ref_a4f963/eval/step_0   # 0.5B step 0 (job 563663), for the printout only
 
 cd "$HOME/lora-div"
@@ -45,10 +47,11 @@ from loradiv.utils import load_config
 m = load_config('$CFG')['model']
 print('model snapshot:', snapshot_download(m['name'], revision=m['revision']))"
 
-# The run ID names the model size (q1.5b_ref_<hash>); evaluate.py's default would be ref_<hash>.
+# The run ID names the model (<run_tag>_ref_<hash>, e.g. q1.5b_ref_52b8a2); evaluate.py's default would be ref_<hash>.
 REF_ID=$(python -c "
 from loradiv.utils import load_config, make_run_id, resolve_config
-print(make_run_id('q1.5b_ref', resolve_config(load_config('$CFG'))))")
+cfg = resolve_config(load_config('$CFG'))
+print(make_run_id(cfg['run_tag'] + '_ref', cfg))")
 RUN_DIR=$LORADIV_RUNS_DIR/$REF_ID
 echo "run dir: $RUN_DIR"
 
@@ -57,7 +60,7 @@ python -m loradiv.evaluate --config "$CFG" --step0 --run-dir "$RUN_DIR"
 # D6 early warning: step-0 diversity of 1.5B next to 0.5B (context only; never one comparison, D1).
 python -c "
 import json
-rows = [('0.5B ref_a4f963', '$REF_05B'), ('1.5B $REF_ID', '$RUN_DIR/eval/step_0')]
+rows = [('0.5B ref_a4f963', '$REF_05B'), ('$REF_ID', '$RUN_DIR/eval/step_0')]
 keys = ['cosine_distance_v1', 'vendi_v1', 'ead_v1', 'distinct1_v1', 'distinct2_v1', 'mean_n_tokens', 'kl']
 for name, d in rows:
     m = json.load(open(d + '/metrics.json'))

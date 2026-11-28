@@ -7,6 +7,7 @@
 #   2. Throughput at the largest batch under 90% of GPU memory: 20 steps on the 10k subset, one held-out evaluation.
 # No checkpoints. Output: $LORADIV_RUNS_DIR/timing/<timestamp>/timing.json (config.yaml there names the model).
 # Submit from the repo root on the GAIVI login node:  sbatch slurm/paper_timing.sbatch
+# Llama-3.2-1B (P33):  sbatch --job-name=l1b-timing slurm/paper_timing.sbatch configs/paper/l1b_base.yaml
 #SBATCH --job-name=q1.5b-timing
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52
@@ -24,10 +25,11 @@ conda activate lora-div
 export HF_HOME=/general/nafisazad/hf
 export HF_DATASETS_CACHE=$HF_HOME/datasets
 export TORCH_HOME=$HF_HOME/torch
+export HF_HUB_OFFLINE=1   # models are pre-downloaded at the pinned revisions (Llama is gated, P31)
 export LORADIV_RUNS_DIR=/data/nafisazad/lora-div/runs
 export TMPDIR=$HOME/tmp PIP_CACHE_DIR=$HOME/.cache/pip CONDA_PKGS_DIRS=$HOME/.conda/pkgs   # /tmp quota is 2 GB
 mkdir -p "$TMPDIR" "$PIP_CACHE_DIR" "$CONDA_PKGS_DIRS"
-CFG=configs/paper/q1.5b_base.yaml
+CFG=${1:-configs/paper/q1.5b_base.yaml}   # P33: any paper base config, for example configs/paper/l1b_base.yaml
 
 cd "$HOME/lora-div"
 echo "commit: $(git rev-parse HEAD)  dirty files: $(git status --porcelain | wc -l)"

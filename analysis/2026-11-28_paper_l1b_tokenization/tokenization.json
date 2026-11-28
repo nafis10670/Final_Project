@@ -1,0 +1,138 @@
+{
+  "config": "configs/paper/l1b_base.yaml",
+  "eval_prompts": {
+    "bad_bos": [],
+    "bad_date": [],
+    "example": "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nCutting Knowledge Date: December 2023\nToday Date: 26 Jul 2024\n\n<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nTell me a story in five sentences about a girl and her dog.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n",
+    "max_tokens": 397,
+    "n": 200,
+    "over_max_prompt_length": 0
+  },
+  "failures": [],
+  "lengths": {
+    "train": {
+      "longest_pair_tokens": 1100,
+      "n": 10000,
+      "pair_over_max_length": 11,
+      "pair_over_max_length_rate": 0.0011,
+      "prompt_over_max_prompt_length": 26
+    },
+    "val": {
+      "longest_pair_tokens": 1009,
+      "n": 500,
+      "pair_over_max_length": 0,
+      "pair_over_max_length_rate": 0.0,
+      "prompt_over_max_prompt_length": 2
+    }
+  },
+  "model": {
+    "chat_template_date": "26 Jul 2024",
+    "name": "meta-llama/Llama-3.2-1B-Instruct",
+    "pad_token": "<|finetune_right_pad_id|>",
+    "revision": "9213176726f574b556790deb65791e0c5aa438b6"
+  },
+  "trl": {
+    "eos_token": "<|eot_id|>",
+    "example_chosen_tail": " will do my best to help.<|eot_id|>",
+    "keys": [
+      "chosen",
+      "chosen_ids",
+      "prompt",
+      "prompt_ids",
+      "rejected",
+      "rejected_ids"
+    ],
+    "pad_token": "<|finetune_right_pad_id|>",
+    "pad_token_id": 128004,
+    "rows": [
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      },
+      {
+        "chosen_bos_count": 1,
+        "chosen_double_eos": false,
+        "chosen_ends_with_eos": true,
+        "chosen_has_pad": false,
+        "prompt_equals_eval_side": true,
+        "rejected_bos_count": 1,
+        "rejected_double_eos": false,
+        "rejected_ends_with_eos": true,
+        "rejected_has_pad": false
+      }
+    ]
+  }
+}
