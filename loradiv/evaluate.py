@@ -43,7 +43,7 @@ from loradiv import diversity, logprobs, reward
 from loradiv.data import prompt_token_ids, read_jsonl
 from loradiv.stats import bootstrap_mean_se
 from loradiv.utils import (atomic_path, atomic_write_json, atomic_write_text, collect_provenance, file_sha256,
-                           git_is_dirty, load_config, make_run_id, resolve_config, update_index)
+                           git_is_dirty, load_config, load_tokenizer, make_run_id, resolve_config, update_index)
 
 STAGES = ["prompts", "generate", "logprobs", "reward", "embeddings", "metrics"]
 
@@ -99,7 +99,7 @@ def prepare_policy(cfg, checkpoint_dir, scratch_dir):
         return str(checkpoint_dir)
 
     from peft import PeftModel
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoModelForCausalLM
     import torch
     base = AutoModelForCausalLM.from_pretrained(cfg["model"]["name"], revision=cfg["model"]["revision"],
                                                 torch_dtype=torch.bfloat16)
@@ -107,7 +107,7 @@ def prepare_policy(cfg, checkpoint_dir, scratch_dir):
     out = Path(scratch_dir)
     out.mkdir(parents=True, exist_ok=True)
     merged.save_pretrained(out)
-    AutoTokenizer.from_pretrained(cfg["model"]["name"], revision=cfg["model"]["revision"]).save_pretrained(out)
+    load_tokenizer(cfg["model"]).save_pretrained(out)   # P28, P29: no change for Qwen
     del base, merged
     _free_gpu()
     return str(out)
@@ -116,8 +116,7 @@ def prepare_policy(cfg, checkpoint_dir, scratch_dir):
 # ---------------------------------------------------------------- stages
 
 def stage_prompts(cfg, eval_dir):
-    from transformers import AutoTokenizer
-    tok = AutoTokenizer.from_pretrained(cfg["model"]["name"], revision=cfg["model"]["revision"])
+    tok = load_tokenizer(cfg["model"])   # P28: the fixed date goes into every prompt
     rows = read_jsonl(cfg["data"]["eval_prompts"])
     df = pd.DataFrame({
         "prompt_id": [r["prompt_id"] for r in rows],

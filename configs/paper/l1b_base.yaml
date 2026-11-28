@@ -1,0 +1,19 @@
+# Paper scope (CLAUDE.md Section 8; docs/decisions_paper.md P28 to P31): the semester study at Llama-3.2-1B-Instruct,
+# the second model family. The 1B model is both the initial policy and the frozen reference. Everything else is the
+# frozen semester protocol from configs/base.yaml: the same data files (P30), the 200 eval prompts, sampling, KL
+# estimator, reward model, metrics. Only the keys below differ; tests/test_paper_configs.py fails if any other key changes.
+# Experiment configs for Llama 1B runs set `base: l1b_base.yaml` (or ../l1b_base.yaml from a subfolder).
+base: ../base.yaml
+
+scope: paper
+
+run_tag: l1b
+
+model:
+  name: meta-llama/Llama-3.2-1B-Instruct
+  revision: 9213176726f574b556790deb65791e0c5aa438b6   # P31: Hugging Face main on 2026-11-26 (gated; Llama 3.2 license)
+  chat_template_date: "26 Jul 2024"   # P28: the template's own fallback date, fixed for every prompt
+  pad_token: "<|finetune_right_pad_id|>"   # P29: Meta's reserved pad token (ID 128004); never EOS
+
+training:
+  per_device_batch_size: 8   # P4 rule, as at 1.5B; the timing job confirms it fits (D28)

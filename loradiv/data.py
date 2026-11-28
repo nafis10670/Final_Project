@@ -19,7 +19,8 @@ from pathlib import Path
 
 import numpy as np
 
-from loradiv.utils import atomic_write_json, atomic_write_text, file_sha256, load_config, resolve_config
+from loradiv.utils import (atomic_write_json, atomic_write_text, file_sha256, load_config, load_tokenizer,
+                           resolve_config)
 
 
 # ---------------------------------------------------------------- shared helpers
@@ -214,8 +215,7 @@ def _load_split(name, split, revision):
 
 
 def _tokenizer(cfg):
-    from transformers import AutoTokenizer
-    return AutoTokenizer.from_pretrained(cfg["model"]["name"], revision=cfg["model"]["revision"])
+    return load_tokenizer(cfg["model"])   # P28, P29: no change for Qwen
 
 
 def cmd_subsets(cfg):

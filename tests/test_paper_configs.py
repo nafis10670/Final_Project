@@ -245,3 +245,33 @@ def test_paper_ablation_arms_files_match_the_configs():
         for arm, run_id in pairs:
             assert run_id in ids, (name, run_id)
             check_arm_label(arm, ids[run_id], delta=0.0167)
+
+
+# ---------------------------------------------------------------- Llama-3.2-1B, second family (P28 to P31)
+
+LLAMA_BASE = REPO / "configs" / "paper" / "l1b_base.yaml"
+LLAMA_ALLOWED_CHANGES = ALLOWED_CHANGES | {("model", "chat_template_date"), ("model", "pad_token")}  # P28, P29
+
+
+def test_llama_base_changes_only_scope_tag_model_and_tokenizer_fixes():
+    semester = flatten(load_config(SEMESTER_BASE))
+    llama = flatten(load_config(LLAMA_BASE))
+    changed = {k for k in semester.keys() | llama.keys() if semester.get(k, MISSING) != llama.get(k, MISSING)}
+    assert changed <= LLAMA_ALLOWED_CHANGES, f"protocol keys changed: {sorted(changed - LLAMA_ALLOWED_CHANGES)}"
+
+
+def test_llama_base_values():
+    cfg = load_config(LLAMA_BASE)
+    assert cfg["scope"] == "paper" and cfg["run_tag"] == "l1b"
+    assert cfg["model"]["name"] == "meta-llama/Llama-3.2-1B-Instruct"
+    assert cfg["model"]["revision"] == "9213176726f574b556790deb65791e0c5aa438b6"   # P31
+    assert cfg["model"]["chat_template_date"] == "26 Jul 2024"   # P28
+    assert cfg["model"]["pad_token"] == "<|finetune_right_pad_id|>"   # P29
+    assert run_prefix(resolve_config(cfg)) == "l1b_r16_b0.1_s0"
+
+
+def test_tokenizer_fix_keys_only_in_the_llama_config():
+    # Semester and 1.5B run IDs hash the resolved config, so these keys must never enter their configs.
+    for path in (SEMESTER_BASE, PAPER_BASE):
+        model = load_config(path)["model"]
+        assert "chat_template_date" not in model and "pad_token" not in model

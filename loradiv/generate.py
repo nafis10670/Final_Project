@@ -18,7 +18,7 @@ import json
 
 import pandas as pd
 
-from loradiv.utils import atomic_path, atomic_write_json, load_config, resolve_config, sampling_seed
+from loradiv.utils import atomic_path, atomic_write_json, load_config, load_tokenizer, resolve_config, sampling_seed
 
 # What "top_k disabled" means in each backend. vLLM's value must be re-checked against the pinned version.
 HF_TOP_K_OFF = 0
@@ -220,8 +220,8 @@ def main():
     prompts = pd.read_parquet(args.prompts)
     seeds = [sampling_seed(args.run_id, args.step, pid) for pid in prompts["prompt_id"]]
 
-    from transformers import AutoTokenizer, GenerationConfig
-    tokenizer = AutoTokenizer.from_pretrained(args.model)
+    from transformers import GenerationConfig
+    tokenizer = load_tokenizer(cfg["model"], args.model)   # P29: the HF backend needs a pad token
     eos_ids = eos_token_ids(GenerationConfig.from_pretrained(args.model))
 
     if cfg["generation"]["backend"] == "vllm":

@@ -34,7 +34,7 @@ from pathlib import Path
 import yaml
 
 from loradiv.utils import (atomic_write_json, atomic_write_text, collect_provenance, git_is_dirty, load_config,
-                           make_run_id, resolve_config, update_index)
+                           load_tokenizer, make_run_id, resolve_config, update_index)
 
 
 # ---------------------------------------------------------------- plan
@@ -215,11 +215,11 @@ def build_trainer(cfg, output_dir, train_ds, val_ds, **overrides):
     """
     import torch
     from peft import LoraConfig
-    from transformers import AutoModelForCausalLM, AutoTokenizer
+    from transformers import AutoModelForCausalLM
     from trl import DPOConfig, DPOTrainer
 
     t = cfg["training"]
-    tokenizer = AutoTokenizer.from_pretrained(cfg["model"]["name"], revision=cfg["model"]["revision"])
+    tokenizer = load_tokenizer(cfg["model"])   # P28, P29: no change for Qwen
     model = AutoModelForCausalLM.from_pretrained(cfg["model"]["name"], revision=cfg["model"]["revision"],
                                                  torch_dtype=torch.float32)
     peft_config = None

@@ -126,6 +126,43 @@ def update_index(runs_dir, run_id, fields):
         df.to_csv(tmp, index=False)
 
 
+# ---------------------------------------------------------------- tokenizer (P28, P29)
+
+def apply_tokenizer_fixes(tokenizer, model_cfg):
+    """Apply the per-family tokenizer settings in cfg["model"]; Qwen configs set neither key, so nothing changes.
+
+    model.chat_template_date (P28): the Llama 3.2 template writes today's date into its system message unless
+      `date_string` is defined. A `set` in front of the template defines it, so every prompt gets the same date.
+    model.pad_token (P29): the pad token, for a tokenizer that has none. It must be a token of the vocabulary.
+    """
+    date = model_cfg.get("chat_template_date")
+    if date is not None:
+        template = tokenizer.chat_template
+        if not isinstance(template, str) or "date_string" not in template:
+            raise ValueError("model.chat_template_date is set, but the chat template has no date_string")
+        prefix = '{%- set date_string = "' + date + '" %}'
+        if not template.startswith(prefix):   # a tokenizer saved with a checkpoint already has it
+            tokenizer.chat_template = prefix + template
+    pad = model_cfg.get("pad_token")
+    if pad is not None:
+        if pad not in tokenizer.get_vocab():
+            raise ValueError(f"model.pad_token {pad!r} is not in the vocabulary")
+        tokenizer.pad_token = pad
+    if tokenizer.pad_token is None:
+        raise ValueError("the tokenizer has no pad token; set model.pad_token in the config")
+    return tokenizer
+
+
+def load_tokenizer(model_cfg, name_or_dir=None):
+    """The policy tokenizer from the hub (cfg["model"] name and revision) or a local directory, with the fixes."""
+    from transformers import AutoTokenizer
+    if name_or_dir is None:
+        tokenizer = AutoTokenizer.from_pretrained(model_cfg["name"], revision=model_cfg["revision"])
+    else:
+        tokenizer = AutoTokenizer.from_pretrained(name_or_dir)
+    return apply_tokenizer_fixes(tokenizer, model_cfg)
+
+
 # ---------------------------------------------------------------- seeds
 
 def sampling_seed(run_id, step, prompt_id):
