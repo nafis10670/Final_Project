@@ -74,16 +74,17 @@ def trl_part(tok, cfg, n_pairs, out_dir):
     trainer = build_trainer(cfg, out_dir / "trl_scratch", train_ds, val_ds)
     pad, eos = tok.pad_token_id, tok.eos_token_id
     keys = sorted(trainer.train_dataset.column_names)
-    needed = {"prompt_input_ids", "chosen_input_ids", "rejected_input_ids"}
+    # TRL 1.16 columns: prompt_ids, then chosen_ids and rejected_ids, which hold the response tokens only.
+    needed = {"prompt_ids", "chosen_ids", "rejected_ids"}
     if not needed <= set(keys):
         return {"keys": keys, "error": f"expected columns {sorted(needed)}; inspect `keys` and adapt this check"}
     rows = []
     for i, row in enumerate(trainer.train_dataset):
         expected_prompt = prompt_token_ids(tok, train_ds[i]["prompt"][0]["content"])
-        p = list(row["prompt_input_ids"])
+        p = list(row["prompt_ids"])
         rec = {"prompt_equals_eval_side": p == expected_prompt}
         for side in ("chosen", "rejected"):
-            r = list(row[f"{side}_input_ids"])
+            r = list(row[f"{side}_ids"])
             full = p + r
             rec[f"{side}_bos_count"] = full.count(tok.bos_token_id)
             rec[f"{side}_ends_with_eos"] = len(r) > 0 and r[-1] == eos
@@ -91,7 +92,7 @@ def trl_part(tok, cfg, n_pairs, out_dir):
             rec[f"{side}_has_pad"] = pad in full
         rows.append(rec)
     return {"keys": keys, "eos_token": tok.eos_token, "pad_token": tok.pad_token, "pad_token_id": pad,
-            "rows": rows, "example_chosen_tail": tok.decode(list(trainer.train_dataset[0]["chosen_input_ids"])[-8:])}
+            "rows": rows, "example_chosen_tail": tok.decode(list(trainer.train_dataset[0]["chosen_ids"])[-8:])}
 
 
 def failures(report):
