@@ -1,0 +1,79 @@
+{
+  "dataset": "allenai/olmo-2-0425-1b-preference-mix",
+  "n_external_pairs": 378301,
+  "n_external_unique_prompts": 365592,
+  "overlap": {
+    "eval_noveltybench_curated": {
+      "exact": 0,
+      "exact_by_source": {},
+      "exact_examples": [],
+      "exact_rate": 0.0,
+      "n": 100,
+      "prefix_examples": [],
+      "prefix_only": 0
+    },
+    "eval_ultrafeedback_test_prefs": {
+      "exact": 91,
+      "exact_by_source": {
+        "allenai/olmo2-1b-ultrafeedback-cleaned": 91
+      },
+      "exact_examples": [
+        "uf_60b819d14f8faf5fb8f0557f9ccbcc48e7458df995d10ef0b92e8e174c313e01",
+        "uf_6b2f22d2055cde3e119a6732be0f078e709708593db1dc8b7205de649e2ed828",
+        "uf_c199653a4cad2251a14ee5c0c554a15536b5086a942ba5a9666a2ed8c7b53ef3",
+        "uf_051703a170a7172e3c61c5e25b72cc9dbe379a401ed5cd37ef71c1ddaef04d3b",
+        "uf_36be4566de3965a451b69aa2c8def53e56e15be91b89ea79b15edd110b6131cb"
+      ],
+      "exact_rate": 0.91,
+      "n": 100,
+      "prefix_examples": [],
+      "prefix_only": 0
+    },
+    "train": {
+      "exact": 9674,
+      "exact_by_source": {
+        "allenai/olmo2-1b-sft-used-p1-on-policy": 3,
+        "allenai/olmo2-1b-sft-used-p2-on-policy": 7,
+        "allenai/olmo2-1b-ultrafeedback-cleaned": 9673,
+        "allenai/olmo2-1b-wildchat-unused-on-policy": 2,
+        "allenai/olmo2-1b-wildchat-used-on-policy": 2
+      },
+      "exact_examples": [
+        "4d8ae4be7dafc5c62e45362815d3213841acf82a02b04b78aa5802ec4184ba31",
+        "d4453d88d3a10119f998fb8b5694e3bd993617b733fbf8b48de8d77586062a14",
+        "218e90b058c41cfef5135160f6b94557b940227ce2572dfbd49a50fe19381f28",
+        "5af6b2f772beaa743682f4ba866b2f6a7d6931a8eaacc50f7d3d6e8a93e1f873",
+        "5d2c7dfcb653c7701eac74147ceef75eb4f9ea02a0c69a607f3828cea4d4f8f9"
+      ],
+      "exact_rate": 0.9674,
+      "n": 10000,
+      "prefix_examples": [
+        "54dc540db4e87bee391cef4c89962c983e0abd794dd1c515c89500e60859c2a3",
+        "c43904e22142ce366012df3e3be78ed16da3de69777c0a4b8b69caa15ae87b62",
+        "ce64cc3e44ce7a8b973ced73555ae90bf8c037666720b126ff351294ded7d6c6",
+        "b5db9cf29bf0e3a085ec9fbef875c8c213dc98b8f84b9cf1f173fefd1ec95895",
+        "0d0a3c70492b739140bed14f6ce93132d51ea956e7409cce93484a13da0c1710"
+      ],
+      "prefix_only": 67
+    },
+    "val": {
+      "exact": 482,
+      "exact_by_source": {
+        "allenai/olmo2-1b-ultrafeedback-cleaned": 482
+      },
+      "exact_examples": [
+        "38a4d7be0557c79363a0c9a1c484d83e278c3b4ccfb4f3b44b8a4d4812b90038",
+        "cecd85c646bfcfe2f8374bb6d1f4c0b051976b25c4266467b1e43da50bff254b",
+        "990a77deeb5d7463c9e399d82cf013a4bce898e696f70eda3b6d5e0899ee519a",
+        "73839480e553c6edd32d6a90696cdb8cfe25a7da4deba02d3b1f5648a20595b4",
+        "760b8d1382d5f2ff3624fac8e839c045f61726dc510365936506636c171a68ba"
+      ],
+      "exact_rate": 0.964,
+      "n": 500,
+      "prefix_examples": [],
+      "prefix_only": 0
+    }
+  },
+  "prefix_chars": 100,
+  "revision": "c6454f3d364622718a8ecd3d307e524febbba569"
+}

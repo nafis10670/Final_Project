@@ -295,3 +295,21 @@ def test_olmo_base_values():
     assert cfg["model"]["name"] == "allenai/OLMo-2-0425-1B-Instruct"
     assert cfg["model"]["revision"] == "48d788eca847d4d7548f375ad03d3c9312f6139e"
     assert run_prefix(resolve_config(cfg)) == "o1b_r16_b0.1_s0"
+
+
+OLMO_SFT_BASE = REPO / "configs" / "paper" / "o1bsft_base.yaml"
+
+
+def test_olmo_sft_base_changes_only_scope_tag_and_model():
+    semester = flatten(load_config(SEMESTER_BASE))
+    olmo = flatten(load_config(OLMO_SFT_BASE))
+    changed = {k for k in semester.keys() | olmo.keys() if semester.get(k, MISSING) != olmo.get(k, MISSING)}
+    assert changed <= ALLOWED_CHANGES, f"protocol keys changed: {sorted(changed - ALLOWED_CHANGES)}"
+
+
+def test_olmo_sft_base_values():
+    cfg = load_config(OLMO_SFT_BASE)
+    assert cfg["scope"] == "paper" and cfg["run_tag"] == "o1bsft"
+    assert cfg["model"]["name"] == "allenai/OLMo-2-0425-1B-SFT"
+    assert cfg["model"]["revision"] == "0d85a3d037876ce6ac7d4311d994400fc66ac27f"
+    assert run_prefix(resolve_config(cfg)) == "o1bsft_r16_b0.1_s0"

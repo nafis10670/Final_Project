@@ -1,4 +1,4 @@
-"""Prompt overlap between our data files and a model's own preference-tuning data (docs/decisions_paper.md P39).
+"""Prompt overlap between our data files and a model's own post-training data (docs/decisions_paper.md P39, P40).
 
 Command line (on a compute node; reads a dataset already in the Hugging Face cache):
     python -m loradiv.check_overlap --config configs/paper/o1b_base.yaml \
@@ -31,14 +31,20 @@ def first_user_turn(messages):
 
 
 def external_prompts(dataset, revision):
-    """{normalized prompt: Counter of sources} and the same keyed by prefix, from the cached parquet files."""
+    """{normalized prompt: Counter of sources} and the same keyed by prefix, from the cached parquet files.
+
+    The conversation column is `chosen` (preference data) or `messages` (SFT data, P40).
+    """
     import pandas as pd
+    import pyarrow.parquet as pq
     from huggingface_hub import snapshot_download
     root = Path(snapshot_download(dataset, repo_type="dataset", revision=revision))
     full, prefix, n = {}, {}, 0
     for f in sorted(root.glob("data/*.parquet")):
-        df = pd.read_parquet(f, columns=["chosen", "source"])
-        for msgs, source in zip(df["chosen"], df["source"]):
+        names = pq.read_schema(f).names
+        column = "chosen" if "chosen" in names else "messages"
+        df = pd.read_parquet(f, columns=[column, "source"])
+        for msgs, source in zip(df[column], df["source"]):
             text = first_user_turn(msgs)
             if text is None:
                 continue

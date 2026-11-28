@@ -20,3 +20,15 @@ def test_exact_and_prefix_counts():
     r = count(ours, external, prefix)["train"]
     assert (r["n"], r["exact"], r["prefix_only"]) == (3, 1, 1)
     assert r["exact_by_source"] == {"uf": 1} and r["exact_examples"] == ["a"] and r["prefix_examples"] == ["b"]
+
+
+def test_external_prompts_reads_chosen_and_messages_columns(tmp_path, monkeypatch):
+    import pandas as pd
+    import loradiv.check_overlap as co
+    (tmp_path / "data").mkdir()
+    turn = lambda q: [{"role": "user", "content": q}, {"role": "assistant", "content": "a"}]
+    pd.DataFrame({"chosen": [turn("Pref Q")], "source": ["p"]}).to_parquet(tmp_path / "data" / "a.parquet")
+    pd.DataFrame({"messages": [turn("SFT Q")], "source": ["s"]}).to_parquet(tmp_path / "data" / "b.parquet")
+    monkeypatch.setattr("huggingface_hub.snapshot_download", lambda *a, **k: str(tmp_path))
+    full, prefix, n = co.external_prompts("x", "y")
+    assert n == 2 and full["pref q"] == Counter({"p": 1}) and full["sft q"] == Counter({"s": 1})

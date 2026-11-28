@@ -1,0 +1,18 @@
+# Paper scope (CLAUDE.md Section 8; docs/decisions_paper.md P40): OLMo-2-0425-1B-SFT, candidate second model family.
+# The SFT model has had no preference tuning, so our DPO is its first (P39: OLMo-2-1B-Instruct was already DPO-trained
+# on 96.7% of our training prompts). The SFT model is both the initial policy and the frozen reference. Everything
+# else is the frozen semester protocol from configs/base.yaml, with the same data files (P30). No tokenizer fixes:
+# same template and tokens as OLMo-2-1B-Instruct (no date; pad <|pad|>, ID 100277).
+# Only the keys below differ; tests/test_paper_configs.py fails if any other key changes.
+base: ../base.yaml
+
+scope: paper
+
+run_tag: o1bsft
+
+model:
+  name: allenai/OLMo-2-0425-1B-SFT
+  revision: 0d85a3d037876ce6ac7d4311d994400fc66ac27f   # P40: Hugging Face main on 2026-11-28 (Apache 2.0, not gated)
+
+training:
+  per_device_batch_size: 16   # P40: as Llama (P36); a timing job confirms it if this model is chosen (D28)
