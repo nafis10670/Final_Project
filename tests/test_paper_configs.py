@@ -313,3 +313,27 @@ def test_olmo_sft_base_values():
     assert cfg["model"]["name"] == "allenai/OLMo-2-0425-1B-SFT"
     assert cfg["model"]["revision"] == "0d85a3d037876ce6ac7d4311d994400fc66ac27f"
     assert run_prefix(resolve_config(cfg)) == "o1bsft_r16_b0.1_s0"
+
+
+O1BSFT_LR_GRID = {"full": [1e-6, 3e-6, 1e-5], 64: [3e-6, 1e-5, 3e-5], 16: [1e-5, 3e-5, 1e-4],
+                  4: [3e-5, 1e-4, 3e-4], 1: [1e-4, 3e-4, 1e-3]}  # P44: centered on each arm's 1.5B winner (P7)
+
+
+def test_olmo_sft_lr_tuning_configs_match_the_grid_and_save_no_checkpoints():
+    full = run_list("paper/o1bsft_lr_tuning_full_runs.txt")
+    lora = run_list("paper/o1bsft_lr_tuning_lora_runs.txt")
+    assert set(full + lora) == set((REPO / "configs" / "paper" / "o1bsft_lr_tuning").glob("*.yaml"))
+    found, run_ids = {}, set()
+    for path in full + lora:
+        cfg = resolve_config(load_config(path))
+        t, is_full = cfg["training"], cfg["treatment"]["type"] == "full"
+        assert is_full == (path in full), path.name
+        assert isinstance(t["learning_rate"], float), path.name
+        assert t["stop_fraction"] == 0.25 and t["seed"] == 0 and t["per_device_batch_size"] == 8   # P43
+        assert cfg["model"]["name"] == "allenai/OLMo-2-0425-1B-SFT" and run_prefix(cfg).startswith("o1bsft_lrtune_")
+        save, evals, stop = planned_steps(626, t["n_checkpoints"], t["stop_fraction"], t["n_early_checkpoints"])
+        assert save == [] and evals == [stop] and stop == 157
+        found.setdefault("full" if is_full else cfg["treatment"]["lora"]["r"], []).append(t["learning_rate"])
+        run_ids.add(run_dir_for(cfg).name)
+    assert {k: sorted(v) for k, v in found.items()} == O1BSFT_LR_GRID
+    assert len(run_ids) == 15

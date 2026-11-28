@@ -15,4 +15,4 @@ model:
   revision: 0d85a3d037876ce6ac7d4311d994400fc66ac27f   # P40: Hugging Face main on 2026-11-28 (Apache 2.0, not gated)
 
 training:
-  per_device_batch_size: 16   # P40: as Llama (P36); a timing job confirms it if this model is chosen (D28)
+  per_device_batch_size: 8   # P43: job 643181, full fine-tuning at 16 reached 44.89 GB (D28 limit 42.69 GB); accumulation 4

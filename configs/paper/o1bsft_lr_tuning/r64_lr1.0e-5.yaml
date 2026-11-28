@@ -1,0 +1,12 @@
+# Paper scope, OLMo-2-1B-SFT LR tuning (docs/decisions_paper.md P44; D18 25% runs; D29 rule, grid centered on
+# the 1.5B winner, P7). Selection: held-out DPO loss at the stop step. No checkpoints are saved.
+base: ../o1bsft_base.yaml
+treatment:
+  type: lora
+  lora:
+    r: 64
+training:
+  learning_rate: 1.0e-5
+  stop_fraction: 0.25
+  n_checkpoints: 0
+  n_early_checkpoints: 0
