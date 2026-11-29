@@ -1,6 +1,8 @@
 #!/bin/bash
-# Paper scope, Qwen2.5-1.5B-Instruct (docs/decisions_paper.md P7): train one full-length run, then evaluate its
-# 9 checkpoints against the 1.5B step-0 reference. Job array: task i takes line i of a run list, one A6000 per task.
+# Paper scope (docs/decisions_paper.md P7, P48): train one full-length run, then evaluate its 9 checkpoints against
+# the step-0 reference of the same model. The reference is chosen from the config's run_tag (q1.5b: Qwen2.5-1.5B;
+# o1bsft: OLMo-2-1B-SFT), and the job stops if its model differs from the run's model.
+# Job array: task i takes line i of a run list, one A6000 per task.
 # Resumable: training resumes from its latest checkpoint, and each evaluation stage skips itself if done.
 # Storage (P5, P7): one full fine-tuning job at a time. Copy, verify and delete its checkpoints (D35) before the
 # next one starts, so submit one full fine-tuning seed per job. A new full fine-tuning run refuses to start if
@@ -12,6 +14,9 @@
 # Ablations A1 and A2 (P16): LoRA runs as one array; full fine-tuning one seed at a time, D35 between them:
 #   sbatch --array=0-17%3 slurm/paper_train_eval.sbatch configs/paper/q1.5b_ablation_lora_runs.txt
 #   sbatch --array=<i> slurm/paper_train_eval.sbatch configs/paper/q1.5b_ablation_full_runs.txt
+# OLMo-2-1B-SFT pilot (P48); --job-name overrides the 1.5B name below:
+#   sbatch --array=0-1%2 --job-name=o1bsft-train-eval slurm/paper_train_eval.sbatch configs/paper/o1bsft_pilot_lora_runs.txt
+#   sbatch --array=<seed> --job-name=o1bsft-train-eval slurm/paper_train_eval.sbatch configs/paper/o1bsft_pilot_full_runs.txt
 #SBATCH --job-name=q1.5b-train-eval
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52
@@ -44,7 +49,6 @@ JOB_CACHE=/data/nafisazad/lora-div/cache/$SLURM_JOB_ID
 export VLLM_CACHE_ROOT=$JOB_CACHE/vllm TRITON_CACHE_DIR=$JOB_CACHE/triton TORCHINDUCTOR_CACHE_DIR=$JOB_CACHE/inductor
 mkdir -p "$VLLM_CACHE_ROOT" "$TRITON_CACHE_DIR" "$TORCHINDUCTOR_CACHE_DIR"
 trap 'rm -rf "$JOB_CACHE"' EXIT
-REF_EVAL_DIR=/data/nafisazad/lora-div/runs/q1.5b_ref_52b8a2/eval/step_0   # 1.5B step-0 reference, job 586777 (P3)
 MAX_USED_MB=35000   # 35 GB + a 59 GB peak stays under the 100 GB quota of the file system
 QUOTA_DIR=$(dirname "$STORE_DIR")   # the user's top folder on that file system (/data/nafisazad or /general/nafisazad)
 
@@ -60,6 +64,24 @@ nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv
 python -m pytest tests/test_train_plan.py tests/test_paper_configs.py -q
 RUN_DIR=$(python -m loradiv.train --config "$CFG" --print-run-dir)
 echo "run dir: $RUN_DIR"
+
+# P48: step-0 reference of the same model, chosen by run_tag; never a reference of another model.
+RUN_TAG=$(python -c "import sys; from loradiv.utils import load_config, resolve_config; print(resolve_config(load_config(sys.argv[1]))['run_tag'])" "$CFG")
+case "$RUN_TAG" in
+    q1.5b)  REF_RUN=/data/nafisazad/lora-div/runs/q1.5b_ref_52b8a2 ;;    # job 586777 (P3)
+    o1bsft) REF_RUN=/data/nafisazad/lora-div/runs/o1bsft_ref_0f3782 ;;   # P41
+    *) echo "no step-0 reference for run_tag $RUN_TAG"; exit 1 ;;
+esac
+REF_EVAL_DIR=$REF_RUN/eval/step_0
+python - "$CFG" "$REF_RUN/config.yaml" <<'PY'
+import sys, yaml
+from loradiv.utils import load_config, resolve_config
+run = resolve_config(load_config(sys.argv[1]))["model"]
+ref = yaml.safe_load(open(sys.argv[2]))["model"]
+if (run["name"], run["revision"]) != (ref["name"], ref["revision"]):
+    sys.exit(f"reference model {ref['name']}@{ref['revision']} differs from run model {run['name']}@{run['revision']}")
+print(f"reference: {sys.argv[2]} ({ref['name']}@{ref['revision']})")
+PY
 
 USED_MB=$(du -sm "$QUOTA_DIR" | cut -f1)
 echo "$QUOTA_DIR: $USED_MB MB"

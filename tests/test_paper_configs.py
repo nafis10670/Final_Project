@@ -353,3 +353,43 @@ def test_olmo_sft_lr_tuning_extension_configs():
         assert cfg["model"]["name"] == "allenai/OLMo-2-0425-1B-SFT" and run_prefix(cfg).startswith("o1bsft_lrtune_")
         found["full" if cfg["treatment"]["type"] == "full" else cfg["treatment"]["lora"]["r"]] = t["learning_rate"]
     assert found == {"full": 3e-7, 1: 3e-5}
+
+
+O1BSFT_FINAL_LR = {"full": 1e-6, "r1": 1e-4, "r4": 1e-4, "r16": 3e-5, "r64": 1e-5}  # P47: D29 rule at OLMo-2-1B-SFT
+
+
+def test_olmo_sft_main_configs_and_run_lists():
+    main_dir = REPO / "configs" / "paper" / "o1bsft_main"
+    paths = sorted(main_dir.glob("*.yaml"))
+    assert len(paths) == 15
+    run_ids = set()
+    for path in paths:
+        cfg = resolve_config(load_config(path))
+        t = cfg["training"]
+        arm = run_prefix(cfg).split("_")[1]
+        assert run_prefix(cfg).startswith("o1bsft_") and cfg["scope"] == "paper"
+        assert cfg["model"]["name"] == "allenai/OLMo-2-0425-1B-SFT"
+        assert path.stem == f"{arm}_s{t['seed']}" and t["learning_rate"] == O1BSFT_FINAL_LR[arm]
+        assert t["stop_fraction"] == 1.0 and t["n_checkpoints"] == 6 and t["n_early_checkpoints"] == 3
+        assert t["beta"] == 0.1 and t["per_device_batch_size"] == 8   # P43
+        assert planned_steps(626, t["n_checkpoints"], 1.0, t["n_early_checkpoints"])[0] == [13, 26, 52, 104, 209, 313,
+                                                                                         417, 522, 626]
+        run_ids.add(run_dir_for(cfg).name)
+    assert len(run_ids) == 15
+    full, lora = run_list("paper/o1bsft_pilot_full_runs.txt"), run_list("paper/o1bsft_pilot_lora_runs.txt")
+    pilot, rest = run_list("paper/o1bsft_pilot_runs.txt"), run_list("paper/o1bsft_main_rest_runs.txt")
+    assert {p.stem for p in full} == {"full_s0", "full_s1", "full_s2"} and {p.stem for p in lora} == {"r4_s0", "r64_s0"}
+    assert set(pilot) == set(full + lora)                # D15
+    assert set(pilot + rest) == set(paths) and not set(pilot) & set(rest)
+    assert not any(p.stem.startswith("full") for p in rest)   # every full fine-tuning seed is in the pilot
+    arms = [line.split() for line in (REPO / "configs" / "paper" / "o1bsft_main_arms.txt").read_text().splitlines()
+            if line and not line.startswith("#")]
+    assert {run_id for _, run_id in arms} == run_ids
+
+
+def test_train_eval_sbatch_picks_the_reference_by_run_tag():
+    # P48: the step-0 reference is chosen by run_tag, never hard-coded to one model
+    text = (REPO / "slurm" / "paper_train_eval.sbatch").read_text()
+    assert "q1.5b)  REF_RUN=/data/nafisazad/lora-div/runs/q1.5b_ref_52b8a2" in text
+    assert "o1bsft) REF_RUN=/data/nafisazad/lora-div/runs/o1bsft_ref_0f3782" in text
+    assert text.count("REF_EVAL_DIR=") == 1

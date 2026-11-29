@@ -1,0 +1,2 @@
+configs/paper/o1bsft_main/r4_s0.yaml
+configs/paper/o1bsft_main/r64_s0.yaml

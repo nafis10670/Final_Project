@@ -1,0 +1,10 @@
+configs/paper/o1bsft_main/r1_s0.yaml
+configs/paper/o1bsft_main/r1_s1.yaml
+configs/paper/o1bsft_main/r1_s2.yaml
+configs/paper/o1bsft_main/r4_s1.yaml
+configs/paper/o1bsft_main/r4_s2.yaml
+configs/paper/o1bsft_main/r16_s0.yaml
+configs/paper/o1bsft_main/r16_s1.yaml
+configs/paper/o1bsft_main/r16_s2.yaml
+configs/paper/o1bsft_main/r64_s1.yaml
+configs/paper/o1bsft_main/r64_s2.yaml

@@ -1,0 +1,3 @@
+configs/paper/o1bsft_main/full_s0.yaml
+configs/paper/o1bsft_main/full_s1.yaml
+configs/paper/o1bsft_main/full_s2.yaml
