@@ -337,3 +337,19 @@ def test_olmo_sft_lr_tuning_configs_match_the_grid_and_save_no_checkpoints():
         run_ids.add(run_dir_for(cfg).name)
     assert {k: sorted(v) for k, v in found.items()} == O1BSFT_LR_GRID
     assert len(run_ids) == 15
+
+
+def test_olmo_sft_lr_tuning_extension_configs():
+    # P46: D29 rule, one grid step below each low-edge winner (full 1e-6, r=1 1e-4)
+    paths = run_list("paper/o1bsft_lr_tuning_ext_runs.txt")
+    assert set(paths) == set((REPO / "configs" / "paper" / "o1bsft_lr_tuning_ext").glob("*.yaml"))
+    found = {}
+    for path in paths:
+        cfg = resolve_config(load_config(path))
+        t = cfg["training"]
+        assert isinstance(t["learning_rate"], float), path.name
+        assert t["stop_fraction"] == 0.25 and t["n_checkpoints"] == 0 and t["n_early_checkpoints"] == 0
+        assert t["per_device_batch_size"] == 8 and cfg["scope"] == "paper"
+        assert cfg["model"]["name"] == "allenai/OLMo-2-0425-1B-SFT" and run_prefix(cfg).startswith("o1bsft_lrtune_")
+        found["full" if cfg["treatment"]["type"] == "full" else cfg["treatment"]["lora"]["r"]] = t["learning_rate"]
+    assert found == {"full": 3e-7, 1: 3e-5}

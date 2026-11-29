@@ -1,0 +1,2 @@
+configs/paper/o1bsft_lr_tuning_ext/full_lr3.0e-7.yaml
+configs/paper/o1bsft_lr_tuning_ext/r1_lr3.0e-5.yaml

@@ -1,0 +1,25 @@
+{
+  "cosine_distance_v2_mean": 0.39582546337487967,
+  "degenerate_rate": 0.0634375,
+  "eval_dir": "backups/gaivi/runs/o1bsft_ref_0f3782/eval/step_0",
+  "max_degenerate_per_prompt": 10,
+  "min_clean": 4,
+  "n_clean_counts": {
+    "11": 6,
+    "12": 6,
+    "13": 9,
+    "14": 16,
+    "15": 50,
+    "16": 108,
+    "6": 1,
+    "8": 2,
+    "9": 2
+  },
+  "n_degenerate": 203,
+  "n_prompts_with_degenerate": 92,
+  "n_prompts_with_min_clean": 200,
+  "n_samples": 3200,
+  "n_shorter_than_window": 505,
+  "threshold": -6.0,
+  "window": 32
+}

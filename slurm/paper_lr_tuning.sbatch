@@ -16,6 +16,8 @@
 # OLMo-2-1B-SFT, second family (P44): full fine-tuning one at a time, LoRA three at a time:
 #   sbatch --array=0-2%1  slurm/paper_lr_tuning.sbatch configs/paper/o1bsft_lr_tuning_full_runs.txt
 #   sbatch --array=0-11%3 slurm/paper_lr_tuning.sbatch configs/paper/o1bsft_lr_tuning_lora_runs.txt
+# OLMo-SFT D29 edge extension (P46; one full fine-tuning run and one LoRA run). --job-name overrides the 1.5B name below:
+#   sbatch --array=0-1%2 --job-name=o1bsft-lrtune slurm/paper_lr_tuning.sbatch configs/paper/o1bsft_lr_tuning_ext_runs.txt
 #SBATCH --job-name=q1.5b-lrtune
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52
