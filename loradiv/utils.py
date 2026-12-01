@@ -19,6 +19,19 @@ import yaml
 # They are left out of the config hash, so the same experiment gets the same run ID on GAIVI and Colab.
 NON_EXPERIMENT_KEYS = ("paths",)
 
+# Hugging Face commits used when a config says `revision: null` (docs/decisions_paper.md P49).
+# They live here, not in the configs, so pinning them does not change the config hash or any run ID.
+# all-mpnet-base-v2: the only snapshot in the GAIVI cache (downloaded 2026-10-26) and Hugging Face main
+# since 2025-08-19, so every run so far loaded it.
+PINNED_REVISIONS = {
+    "sentence-transformers/all-mpnet-base-v2": "e8c3b32edf5434bc2275fc9bab85f82640a19130",
+}
+
+
+def pinned_revision(name, revision):
+    """The revision to load: the config value if set, else the pinned commit for `name`, else None (hub main)."""
+    return revision if revision is not None else PINNED_REVISIONS.get(name)
+
 
 # ---------------------------------------------------------------- config
 

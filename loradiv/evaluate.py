@@ -43,7 +43,8 @@ from loradiv import diversity, logprobs, reward
 from loradiv.data import prompt_token_ids, read_jsonl
 from loradiv.stats import bootstrap_mean_se
 from loradiv.utils import (atomic_path, atomic_write_json, atomic_write_text, collect_provenance, file_sha256,
-                           git_is_dirty, load_config, load_tokenizer, make_run_id, resolve_config, update_index)
+                           git_is_dirty, load_config, load_tokenizer, make_run_id, pinned_revision, resolve_config,
+                           update_index)
 
 STAGES = ["prompts", "generate", "logprobs", "reward", "embeddings", "metrics"]
 
@@ -226,7 +227,8 @@ def stage_embeddings(cfg, eval_dir):
     from sentence_transformers import SentenceTransformer
     gens = pd.read_parquet(eval_dir / "generations.parquet")
     device, _ = _device_and_dtype()
-    model = SentenceTransformer(cfg["embeddings"]["model"], revision=cfg["embeddings"]["revision"], device=device)
+    revision = pinned_revision(cfg["embeddings"]["model"], cfg["embeddings"]["revision"])   # P49
+    model = SentenceTransformer(cfg["embeddings"]["model"], revision=revision, device=device)
     emb = model.encode(list(gens["response_text"]), batch_size=64, convert_to_numpy=True).astype(np.float16)
     del model
     _free_gpu()
@@ -236,8 +238,7 @@ def stage_embeddings(cfg, eval_dir):
     write_parquet(eval_dir / "embeddings_index.parquet",
                   pd.DataFrame({"row": np.arange(len(gens)), "prompt_id": gens["prompt_id"],
                                 "sample_idx": gens["sample_idx"]}))
-    atomic_write_json(eval_dir / "embeddings_meta.json", {"model": cfg["embeddings"]["model"],
-                                                          "revision": cfg["embeddings"]["revision"]})
+    atomic_write_json(eval_dir / "embeddings_meta.json", {"model": cfg["embeddings"]["model"], "revision": revision})
 
 
 def per_prompt_metrics(cfg, gens, lps, rewards, emb, ref_rewards):

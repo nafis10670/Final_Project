@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 
 from loradiv.utils import (atomic_write_json, atomic_write_text, file_sha256, load_config, load_tokenizer,
-                           resolve_config)
+                           pinned_revision, resolve_config)
 
 
 # ---------------------------------------------------------------- shared helpers
@@ -283,7 +283,8 @@ def cmd_leakage(cfg):
         train_ids = json.load(f)["ids"]
     with open(d["val_ids"]) as f:
         train_ids += json.load(f)["ids"]
-    model = SentenceTransformer(cfg["embeddings"]["model"], revision=cfg["embeddings"]["revision"])
+    model = SentenceTransformer(cfg["embeddings"]["model"],
+                                revision=pinned_revision(cfg["embeddings"]["model"], cfg["embeddings"]["revision"]))
     report = leakage_check(read_jsonl(d["eval_prompts"]), {i: by_id[i] for i in train_ids},
                            lambda texts: model.encode(texts, batch_size=64, show_progress_bar=True),
                            d["leakage"]["embedding_threshold"])

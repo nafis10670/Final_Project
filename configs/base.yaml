@@ -87,7 +87,7 @@ reward:
 
 embeddings:
   model: sentence-transformers/all-mpnet-base-v2
-  revision: null            # TODO: pin
+  revision: null            # pinned in code: loradiv.utils.PINNED_REVISIONS (P49; keeps run IDs unchanged)
 
 diversity:
   # All metrics are computed for every checkpoint. The primary one is chosen after the pilot (D8)

@@ -65,3 +65,11 @@ def test_bootstrap_se_close_to_analytic():
     values = np.random.default_rng(0).normal(size=400)
     analytic = values.std(ddof=1) / np.sqrt(values.size)
     assert bootstrap_mean_se(values, n_resamples=4000) == pytest.approx(analytic, rel=0.1)
+
+
+def test_pinned_revision_fills_only_a_null_config_value():
+    from loradiv.utils import PINNED_REVISIONS, pinned_revision
+    name = "sentence-transformers/all-mpnet-base-v2"
+    assert pinned_revision(name, None) == PINNED_REVISIONS[name] == "e8c3b32edf5434bc2275fc9bab85f82640a19130"
+    assert pinned_revision(name, "abc123") == "abc123"          # an explicit config value wins
+    assert pinned_revision("some/other-model", None) is None     # unpinned models still load hub main
