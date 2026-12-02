@@ -393,3 +393,21 @@ def test_train_eval_sbatch_picks_the_reference_by_run_tag():
     assert "q1.5b)  REF_RUN=/data/nafisazad/lora-div/runs/q1.5b_ref_52b8a2" in text
     assert "o1bsft) REF_RUN=/data/nafisazad/lora-div/runs/o1bsft_ref_0f3782" in text
     assert text.count("REF_EVAL_DIR=") == 1
+
+
+O7BSFT_BASE = REPO / "configs" / "paper" / "o7bsft_base.yaml"
+
+
+def test_o7bsft_base_changes_only_scope_tag_and_model():
+    semester = flatten(load_config(SEMESTER_BASE))
+    olmo7 = flatten(load_config(O7BSFT_BASE))
+    changed = {k for k in semester.keys() | olmo7.keys() if semester.get(k, MISSING) != olmo7.get(k, MISSING)}
+    assert changed <= ALLOWED_CHANGES, f"protocol keys changed: {sorted(changed - ALLOWED_CHANGES)}"
+
+
+def test_o7bsft_base_values():
+    cfg = load_config(O7BSFT_BASE)
+    assert cfg["scope"] == "paper" and cfg["run_tag"] == "o7bsft"
+    assert cfg["model"]["name"] == "allenai/OLMo-2-1124-7B-SFT"
+    assert cfg["model"]["revision"] == "1de02c0175118a9de5854aec80a1f970e701e928"   # P57
+    assert run_prefix(resolve_config(cfg)) == "o7bsft_r16_b0.1_s0"

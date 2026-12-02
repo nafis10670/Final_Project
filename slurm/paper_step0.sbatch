@@ -9,6 +9,7 @@
 # Resumable: every stage skips if its .done marker exists.
 # Submit from the repo root on the GAIVI login node:  sbatch slurm/paper_step0.sbatch
 # Llama-3.2-1B (P33):  sbatch --job-name=l1b-step0 slurm/paper_step0.sbatch configs/paper/l1b_base.yaml
+# OLMo-2-7B-SFT (P57):  sbatch --job-name=o7bsft-step0 --mem=96G --time=06:00:00 slurm/paper_step0.sbatch configs/paper/o7bsft_base.yaml
 #SBATCH --job-name=q1.5b-step0
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52

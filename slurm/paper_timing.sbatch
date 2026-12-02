@@ -8,6 +8,8 @@
 # No checkpoints. Output: $LORADIV_RUNS_DIR/timing/<timestamp>/timing.json (config.yaml there names the model).
 # Submit from the repo root on the GAIVI login node:  sbatch slurm/paper_timing.sbatch
 # Llama-3.2-1B (P33):  sbatch --job-name=l1b-timing slurm/paper_timing.sbatch configs/paper/l1b_base.yaml
+# OLMo-2-7B-SFT (P57; more RAM for the fp32 7B load; full fine-tuning is expected not to fit on one GPU):
+#   sbatch --job-name=o7bsft-timing --mem=128G --time=03:00:00 slurm/paper_timing.sbatch configs/paper/o7bsft_base.yaml
 #SBATCH --job-name=q1.5b-timing
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52

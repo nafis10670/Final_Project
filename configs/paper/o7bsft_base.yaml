@@ -1,0 +1,17 @@
+# Paper scope (CLAUDE.md Section 8; docs/decisions_paper.md P57): OLMo-2-1124-7B-SFT, the scale point of the OLMo family.
+# Like OLMo-2-0425-1B-SFT (P40), the SFT model has had no preference tuning, so our DPO is its first. Different release
+# from the 1B model (1124 vs 0425), same Tulu 3 SFT recipe; same tokenizer config, chat template and special tokens
+# (pad <|pad|>, ID 100277), so no tokenizer fixes. Never compared with other sizes or families directly (D1).
+# The SFT model is both the initial policy and the frozen reference. Everything else is the frozen semester protocol
+# from configs/base.yaml, with the same data files. per_device_batch_size stays at the base value until the timing
+# job sets it (as P4 and P43 did).
+# Only the keys below differ; tests/test_paper_configs.py fails if any other key changes.
+base: ../base.yaml
+
+scope: paper
+
+run_tag: o7bsft
+
+model:
+  name: allenai/OLMo-2-1124-7B-SFT
+  revision: 1de02c0175118a9de5854aec80a1f970e701e928   # P57: Hugging Face main on 2026-12-01 (Apache 2.0, not gated)
