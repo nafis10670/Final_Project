@@ -16,6 +16,10 @@ candidate_scores:           # mean step-0 to final drop / hierarchical bootstrap
 delta: 0.0200               # Nafis, 2026-11-30 (P51)
 interval_level: 0.90        # two one-sided tests at alpha = 0.05 (D38)
 
+# Margin for the cosine_distance_v2 robustness test (P36, P53): 20% of the full fine-tuning v2 drop (0.0975),
+# the D38 rule (analysis/2026-12-01_paper_o1bsft_v2_margin/). Prompts with >= 4 clean samples everywhere (P45).
+delta_v2: 0.0195            # Nafis, 2026-12-01 (P55)
+
 # Matched-KL and matched-reward curves (D33).
 reference_arm: full
 grid_points: 50
