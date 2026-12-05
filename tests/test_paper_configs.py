@@ -436,3 +436,22 @@ def test_o7bsft_lora_lr_tuning_configs_match_the_grid_and_save_no_checkpoints():
         run_ids.add(run_dir_for(cfg).name)
     assert {k: sorted(v) for k, v in found.items()} == O7BSFT_LORA_LR_GRID
     assert len(run_ids) == 12
+
+
+def test_o7bsft_lora_lr_tuning_extension_configs():
+    # P61: D29 rule, one factor of about 3 above each top-edge winner (r=16 1e-4, r=1 3e-4)
+    paths = run_list("paper/o7bsft_lr_tuning_ext_runs.txt")
+    assert set(paths) == set((REPO / "configs" / "paper" / "o7bsft_lr_tuning_ext").glob("*.yaml"))
+    found, run_ids = {}, set()
+    for path in paths:
+        cfg = resolve_config(load_config(path))
+        t = cfg["training"]
+        assert cfg["treatment"]["type"] == "lora" and isinstance(t["learning_rate"], float), path.name
+        assert t["stop_fraction"] == 0.25 and t["n_checkpoints"] == 0 and t["n_early_checkpoints"] == 0
+        assert t["per_device_batch_size"] == 4 and t["seed"] == 0 and cfg["scope"] == "paper"
+        assert cfg["model"]["name"] == "allenai/OLMo-2-1124-7B-SFT" and run_prefix(cfg).startswith("o7bsft_lrtune_")
+        found[cfg["treatment"]["lora"]["r"]] = t["learning_rate"]
+        run_ids.add(run_dir_for(cfg).name)
+    assert found == {16: 3e-4, 1: 1e-3}
+    grid_ids = {run_dir_for(resolve_config(load_config(p))).name for p in run_list("paper/o7bsft_lr_tuning_lora_runs.txt")}
+    assert len(run_ids) == 2 and not run_ids & grid_ids   # new run directories, never a P60 one

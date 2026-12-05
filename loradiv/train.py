@@ -27,7 +27,9 @@ no existing config, run ID or run changes:
   - training.fsdp_gpus (default 1): if above 1, the run is sharded with FSDP over that many GPUs, launched with
     torchrun --nproc_per_node=<fsdp_gpus>. Weights and optimizer state stay fp32 and the forward and backward run
     under bf16 autocast, as on one GPU (D25); see FSDPDPOTrainer. Gradient accumulation is divided by the number
-    of GPUs, so the effective batch stays effective_batch_size.
+    of GPUs, so the effective batch stays effective_batch_size. The reference log-probs are computed once before
+    training (TRL precompute_ref_log_probs, P62) instead of alongside each batch; the reference model and the
+    autocast are the same, only the timing of that forward pass changes.
   - training.save_resume_state (default true): if false, checkpoints hold only the model weights (converted to
     bf16 at once), never the optimizer state, so the run cannot resume. A stopped run must start over in a new
     run directory; train() refuses to reuse a directory that already has checkpoints.
@@ -363,7 +365,14 @@ def build_trainer(cfg, output_dir, train_ds, val_ds, **overrides):
         # dict is gathered on rank 0 for every save, so checkpoints look the same as on one GPU.
         fields.update(fsdp="full_shard auto_wrap",
                       fsdp_config={"version": 2, "state_dict_type": "FULL_STATE_DICT", "reshard_after_forward": True},
-                      ddp_timeout=3600)   # rank 0 converts (and maybe moves) each checkpoint while the others wait
+                      ddp_timeout=3600,   # rank 0 converts (and maybe moves) each checkpoint while the others wait
+                      # P62: the frozen reference scores every training and validation pair once, before training,
+                      # under the same bf16 autocast; TRL then frees it, so training holds only the policy. TRL
+                      # shards the reference as one unit, so on-the-fly scoring would gather all of it on every GPU.
+                      precompute_ref_log_probs=True,
+                      # P61: TRL loads the reference itself; under FSDP it would use device_map="auto" and put a
+                      # copy on every GPU in every process. The revision pins it like the policy.
+                      model_init_kwargs={"device_map": None, "revision": cfg["model"]["revision"]})
         trainer_class = fsdp_dpo_trainer_class(DPOTrainer)
     args = DPOConfig(**{**fields, **overrides})
     return trainer_class(model=model, ref_model=None, args=args, train_dataset=train_ds, eval_dataset=val_ds,

@@ -1,0 +1,12 @@
+# Paper scope, OLMo-2-7B-SFT LoRA LR tuning, D29 edge extension (docs/decisions_paper.md P61): the r=1 winner was at
+# the top edge of the P60 grid, so one more value a factor of about 3 above it. Same rules as P60.
+base: ../o7bsft_base.yaml
+treatment:
+  type: lora
+  lora:
+    r: 1
+training:
+  learning_rate: 1.0e-3
+  stop_fraction: 0.25
+  n_checkpoints: 0
+  n_early_checkpoints: 0

@@ -2,6 +2,8 @@
 # Paper scope (docs/decisions_paper.md P59, P60): full fine-tuning timing with FSDP over the 4 A6000s of GPU52
 # (loradiv.timing_fsdp). Probes per-device batch 1, 2, 4, 8 in separate torchrun calls and stops at the first that
 # fails (out of memory), then times the largest one under the D28 limit, including one P59 checkpoint save.
+# The job fails (non-zero exit) if no batch size fits or the throughput step fails (P61: job 656935 showed
+# COMPLETED after a failure). The throughput setup time includes the reference log-prob precompute (P62).
 # Writes <runs>/timing/<date>_fsdp/: config.yaml, provenance.json, probe_b<b>.json, throughput.json.
 # The save test needs about 29 GB free on /data for a few minutes (fp32, then bf16, then deleted).
 # Submit from the repo root on the GAIVI login node:
@@ -12,7 +14,7 @@
 #SBATCH --gres=gpu:4
 #SBATCH --cpus-per-task=32
 #SBATCH --mem=320G
-#SBATCH --time=04:00:00
+#SBATCH --time=06:00:00
 #SBATCH --output=/data/nafisazad/lora-div/slurm/%x-%j.out
 
 set -uo pipefail   # no -e: a probe that runs out of memory is an expected result, handled below
@@ -48,5 +50,5 @@ for B in 1 2 4 8; do
     fi
 done
 echo "=== throughput"
-torchrun --standalone --nproc_per_node=4 -m loradiv.timing_fsdp --config "$CFG" --out-dir "$OUT" --throughput
+torchrun --standalone --nproc_per_node=4 -m loradiv.timing_fsdp --config "$CFG" --out-dir "$OUT" --throughput || { echo "throughput failed"; exit 1; }
 echo "done: $OUT"

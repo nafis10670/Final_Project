@@ -11,7 +11,8 @@ the timing runs the same code as a real P59 run (fp32 shard policy, bf16 autocas
                  loradiv.timing). Writes probe_b<b>.json with the peak memory of the fullest GPU. Each batch size
                  runs in its own torchrun call, because an out-of-memory error on one GPU stops the whole call.
   --throughput:  at the largest probed batch whose peak reserved memory is under 90% of the GPU (D28):
-                 20 optimizer steps on the 10k training subset (mean seconds per step over steps 3 to 20), one
+                 the reference log-prob precompute over the 10k training and 500 validation pairs (P62,
+                 inside setup_s), 20 optimizer steps on the training subset (mean seconds per step over steps 3 to 20), one
                  held-out evaluation on the 500 validation pairs, and one checkpoint save in the P59 format
                  (full state dict gathered on rank 0, then converted to bf16), timed. The saved test checkpoint
                  is deleted afterwards; it is a timing artifact, not a result.
