@@ -15,3 +15,6 @@ run_tag: o7bsft
 model:
   name: allenai/OLMo-2-1124-7B-SFT
   revision: 1de02c0175118a9de5854aec80a1f970e701e928   # P57: Hugging Face main on 2026-12-01 (Apache 2.0, not gated)
+
+training:
+  per_device_batch_size: 4   # P58: job 652158, LoRA r=64 at 8 reached 45.0 GB (D28 limit 42.69 GB); accumulation 8

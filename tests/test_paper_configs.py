@@ -411,3 +411,28 @@ def test_o7bsft_base_values():
     assert cfg["model"]["name"] == "allenai/OLMo-2-1124-7B-SFT"
     assert cfg["model"]["revision"] == "1de02c0175118a9de5854aec80a1f970e701e928"   # P57
     assert run_prefix(resolve_config(cfg)) == "o7bsft_r16_b0.1_s0"
+    assert cfg["training"]["per_device_batch_size"] == 4   # P58
+
+
+O7BSFT_LORA_LR_GRID = {64: [3e-6, 1e-5, 3e-5], 16: [1e-5, 3e-5, 1e-4], 4: [3e-5, 1e-4, 3e-4],
+                       1: [3e-5, 1e-4, 3e-4]}  # P60: centered on each arm's OLMo-2-1B-SFT winner (P47)
+
+
+def test_o7bsft_lora_lr_tuning_configs_match_the_grid_and_save_no_checkpoints():
+    lora = run_list("paper/o7bsft_lr_tuning_lora_runs.txt")
+    assert set(lora) == set((REPO / "configs" / "paper" / "o7bsft_lr_tuning").glob("*.yaml"))
+    found, run_ids = {}, set()
+    for path in lora:
+        cfg = resolve_config(load_config(path))
+        t = cfg["training"]
+        assert cfg["treatment"]["type"] == "lora", path.name
+        assert isinstance(t["learning_rate"], float), path.name
+        assert t["stop_fraction"] == 0.25 and t["seed"] == 0 and t["per_device_batch_size"] == 4   # P58
+        assert "fsdp_gpus" not in t and "save_resume_state" not in t   # one GPU, resumable, as before
+        assert cfg["model"]["name"] == "allenai/OLMo-2-1124-7B-SFT" and run_prefix(cfg).startswith("o7bsft_lrtune_")
+        save, evals, stop = planned_steps(626, t["n_checkpoints"], t["stop_fraction"], t["n_early_checkpoints"])
+        assert save == [] and evals == [stop] and stop == 157
+        found.setdefault(cfg["treatment"]["lora"]["r"], []).append(t["learning_rate"])
+        run_ids.add(run_dir_for(cfg).name)
+    assert {k: sorted(v) for k, v in found.items()} == O7BSFT_LORA_LR_GRID
+    assert len(run_ids) == 12

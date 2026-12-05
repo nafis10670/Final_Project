@@ -18,6 +18,9 @@
 #   sbatch --array=0-11%3 slurm/paper_lr_tuning.sbatch configs/paper/o1bsft_lr_tuning_lora_runs.txt
 # OLMo-SFT D29 edge extension (P46; one full fine-tuning run and one LoRA run). --job-name overrides the 1.5B name below:
 #   sbatch --array=0-1%2 --job-name=o1bsft-lrtune slurm/paper_lr_tuning.sbatch configs/paper/o1bsft_lr_tuning_ext_runs.txt
+# OLMo-2-7B-SFT LoRA (P60): about 2.4 h per run (157 steps x 43.6 s x 1.22, P58), so a longer --time and more RAM
+# (the fp32 7B model is loaded on the CPU first):
+#   sbatch --array=0-11%4 --job-name=o7bsft-lrtune --time=04:00:00 --mem=128G slurm/paper_lr_tuning.sbatch configs/paper/o7bsft_lr_tuning_lora_runs.txt
 #SBATCH --job-name=q1.5b-lrtune
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52
