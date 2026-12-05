@@ -62,3 +62,62 @@ def test_planned_checkpoints(tmp_path):
     (tmp_path / "checkpoints" / "checkpoint-209").rmdir()
     with pytest.raises(FileNotFoundError):
         planned_checkpoints(tmp_path)
+
+
+# ---------------------------------------------------------------- P59: spill of weights-only checkpoints
+
+from loradiv.train import choose_folder, dir_size_gb, parse_spill, spill_checkpoint
+
+
+def test_parse_spill():
+    assert parse_spill("checkpoints=60, /g/spill=45.5") == [("checkpoints", 60.0), ("/g/spill", 45.5)]
+    assert parse_spill("") == [] and parse_spill(None) == []
+
+
+def test_choose_folder_takes_the_first_with_room():
+    budgets = [("checkpoints", 30.0), ("/a", 20.0), ("/b", 100.0)]
+    assert choose_folder(15, budgets, [0, 0, 0]) == 0
+    assert choose_folder(15, budgets, [15, 0, 0]) == 0      # 15 + 15 = 30 still fits the first
+    assert choose_folder(15, budgets, [16, 0, 0]) == 1
+    assert choose_folder(15, budgets, [16, 6, 0]) == 2
+    assert choose_folder(15, budgets, [16, 6, 90]) is None
+
+
+def make_ckpt(path, n_bytes):
+    path.mkdir(parents=True)
+    (path / "model.safetensors").write_bytes(b"x" * n_bytes)
+    (path / "config.json").write_text("{}")
+
+
+def test_spill_checkpoint_moves_and_links(tmp_path):
+    out = tmp_path / "runs" / "o7bsft_full_b0.1_s0_abc123" / "checkpoints"
+    spill_dir = tmp_path / "general" / "spill"
+    budgets = [("checkpoints", 2.5e-6), (str(spill_dir), 1.0)]   # run folder: 2,500 bytes
+    for step in (13, 26):
+        make_ckpt(out / f"checkpoint-{step}", 1000)
+        assert spill_checkpoint(out / f"checkpoint-{step}", budgets) == out   # 1,000 then 2,000 bytes: stays
+    make_ckpt(out / "checkpoint-52", 1000)
+    root = spill_checkpoint(out / "checkpoint-52", budgets)                   # 3,000 > 2,500: moved
+    assert root == spill_dir / "o7bsft_full_b0.1_s0_abc123"
+    link = out / "checkpoint-52"
+    assert link.is_symlink() and link.resolve() == (root / "checkpoint-52").resolve()
+    assert (link / "model.safetensors").read_bytes() == b"x" * 1000      # readable at the usual path
+    assert abs(dir_size_gb(link) - 1002e-9) < 1e-12
+    assert [p.name for p in checkpoint_dirs(out)] == ["checkpoint-13", "checkpoint-26", "checkpoint-52"]
+
+
+def test_spill_checkpoint_counts_earlier_spilled_checkpoints(tmp_path):
+    out = tmp_path / "runs" / "r" / "checkpoints"
+    a, b = tmp_path / "a", tmp_path / "b"
+    budgets = [("checkpoints", 0.0), (str(a), 1.5e-3), (str(b), 1.0)]   # folder a holds one 1 MB checkpoint
+    make_ckpt(out / "checkpoint-1", 10**6)
+    assert spill_checkpoint(out / "checkpoint-1", budgets) == a / "r"
+    make_ckpt(out / "checkpoint-2", 10**6)
+    assert spill_checkpoint(out / "checkpoint-2", budgets) == b / "r"
+
+
+def test_spill_checkpoint_keeps_it_when_nothing_fits(tmp_path):
+    out = tmp_path / "runs" / "r" / "checkpoints"
+    make_ckpt(out / "checkpoint-1", 1000)
+    assert spill_checkpoint(out / "checkpoint-1", [("checkpoints", 0.0)]) is None
+    assert (out / "checkpoint-1").is_dir() and not (out / "checkpoint-1").is_symlink()

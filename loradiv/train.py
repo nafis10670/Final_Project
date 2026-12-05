@@ -21,12 +21,27 @@ Precision (D25): weights and optimizer state are fp32; forward and backward run 
 Pure bf16 weights would round away the very small updates of full fine-tuning (LR around 1e-7).
 Saved full fine-tuning checkpoints are converted to bf16 once a newer checkpoint exists (only the
 latest keeps fp32 weights and optimizer state, for resuming), following CLAUDE.md Section 4.4.
+
+Two opt-in settings for 7B full fine-tuning (docs/decisions_paper.md P59). Both are read with a default of off, so
+no existing config, run ID or run changes:
+  - training.fsdp_gpus (default 1): if above 1, the run is sharded with FSDP over that many GPUs, launched with
+    torchrun --nproc_per_node=<fsdp_gpus>. Weights and optimizer state stay fp32 and the forward and backward run
+    under bf16 autocast, as on one GPU (D25); see FSDPDPOTrainer. Gradient accumulation is divided by the number
+    of GPUs, so the effective batch stays effective_batch_size.
+  - training.save_resume_state (default true): if false, checkpoints hold only the model weights (converted to
+    bf16 at once), never the optimizer state, so the run cannot resume. A stopped run must start over in a new
+    run directory; train() refuses to reuse a directory that already has checkpoints.
+Optional spill (only with save_resume_state false): the environment variable LORADIV_SPILL sets a byte budget per
+folder, for example "checkpoints=60,/general/nafisazad/lora-div/spill=45". Each new bf16 checkpoint stays in the
+run's checkpoints/ folder while that budget allows, otherwise it is moved to the first listed folder with room and
+replaced by a symlink, so evaluation finds every checkpoint at the usual path.
 """
 
 import argparse
 import json
 import math
 import os
+import shutil
 import signal
 from datetime import datetime, timezone
 from pathlib import Path
@@ -143,13 +158,92 @@ def slim_checkpoint(ckpt_dir, full_finetune):
                 os.replace(str(f) + ".tmp", f)
 
 
+def is_main_process():
+    """True for the process that writes files: always on one GPU; rank 0 under torchrun (FSDP)."""
+    return int(os.environ.get("RANK", "0")) == 0
+
+
+def wait_for_file(path, timeout_s=600, poll_s=5):
+    """Wait until path exists (another process writes it); raise after timeout_s seconds."""
+    import time
+    for _ in range(int(timeout_s / poll_s)):
+        if Path(path).exists():
+            return
+        time.sleep(poll_s)
+    raise SystemExit(f"{path} did not appear within {timeout_s} s")
+
+
+def file_sizes(path):
+    """Sorted (relative file path, size in bytes) for every file under path; compares a copy with its original."""
+    return sorted((f.relative_to(path).as_posix(), f.stat().st_size) for f in Path(path).rglob("*") if f.is_file())
+
+
+def dir_size_gb(path):
+    """Total size of the files under path, in GB (10^9 bytes)."""
+    return sum(size for _, size in file_sizes(path)) / 1e9
+
+
+def parse_spill(text):
+    """LORADIV_SPILL text "checkpoints=60,/some/folder=45" -> [("checkpoints", 60.0), ("/some/folder", 45.0)].
+    "checkpoints" means the run's own checkpoints/ folder. Empty text gives []."""
+    out = []
+    for item in filter(None, (s.strip() for s in (text or "").split(","))):
+        folder, budget = item.rsplit("=", 1)
+        out.append((folder.strip(), float(budget)))
+    return out
+
+
+def choose_folder(size_gb, budgets, used_gb):
+    """Index of the first folder whose used size plus size_gb fits its budget, or None if none fits."""
+    for i, (_, budget) in enumerate(budgets):
+        if used_gb[i] + size_gb <= budget:
+            return i
+    return None
+
+
+def spill_checkpoint(ckpt_dir, budgets):
+    """Keep ckpt_dir in the run's checkpoints/ folder if its budget allows, else move it to the first spill folder
+    with room and leave a symlink in its place. Used sizes count the run's earlier checkpoints only.
+    Returns the folder used, or None if nothing fits (the checkpoint then stays where it is)."""
+    ckpt_dir = Path(ckpt_dir)
+    run_id = ckpt_dir.parent.parent.name
+    roots = [ckpt_dir.parent if f == "checkpoints" else Path(f) / run_id for f, _ in budgets]
+    used = [0.0] * len(budgets)
+    for other in checkpoint_dirs(ckpt_dir.parent):
+        if other.name != ckpt_dir.name:
+            parent = other.resolve().parent
+            for i, root in enumerate(roots):
+                if parent == root.resolve():
+                    used[i] += dir_size_gb(other)
+    i = choose_folder(dir_size_gb(ckpt_dir), budgets, used)
+    if i is None:
+        print(f"no spill folder has room for {ckpt_dir.name}; it stays in place", flush=True)
+        return None
+    if roots[i] == ckpt_dir.parent:
+        return roots[i]
+    dest = roots[i] / ckpt_dir.name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(ckpt_dir, dest)
+    if file_sizes(ckpt_dir) != file_sizes(dest):
+        raise RuntimeError(f"copy of {ckpt_dir} to {dest} does not match; the original is kept")
+    shutil.rmtree(ckpt_dir)
+    os.symlink(dest, ckpt_dir)
+    print(f"moved {ckpt_dir.name} to {dest}", flush=True)
+    return roots[i]
+
+
 # ---------------------------------------------------------------- callbacks
 
-def make_callback(run_dir, n_checkpoints, n_early, stop_fraction, full_finetune):
+def make_callback(run_dir, n_checkpoints, n_early, stop_fraction, full_finetune, save_resume_state=True, spill=()):
     """A TrainerCallback that controls saving, evaluation, stopping, SIGTERM, and the JSONL logs.
 
     The plan of save and eval steps is computed in on_train_begin from the trainer's own full-length
     step count (state.max_steps), and written to planned_steps.json.
+    Under FSDP every process runs the callback, so only the main process (state.is_world_process_zero)
+    writes files; on one GPU that is the only process, so nothing changes there.
+    With save_resume_state false (P59), every new checkpoint is converted to bf16 at once and, if spill
+    budgets are given, moved by spill_checkpoint; SIGTERM stops training without saving, since a
+    weights-only checkpoint could not be resumed.
     """
     import torch
     from transformers import TrainerCallback
@@ -167,9 +261,10 @@ def make_callback(run_dir, n_checkpoints, n_early, stop_fraction, full_finetune)
         def on_train_begin(self, args, state, control, **kwargs):
             self.save_steps, self.eval_steps, self.stop_step = planned_steps(state.max_steps, n_checkpoints,
                                                                              stop_fraction, n_early)
-            atomic_write_json(Path(run_dir) / "planned_steps.json",
-                              {"max_steps": state.max_steps, "save_steps": self.save_steps,
-                               "eval_steps": self.eval_steps, "stop_step": self.stop_step})
+            if state.is_world_process_zero:
+                atomic_write_json(Path(run_dir) / "planned_steps.json",
+                                  {"max_steps": state.max_steps, "save_steps": self.save_steps,
+                                   "eval_steps": self.eval_steps, "stop_step": self.stop_step})
 
         def on_step_end(self, args, state, control, **kwargs):
             step = state.global_step
@@ -180,16 +275,24 @@ def make_callback(run_dir, n_checkpoints, n_early, stop_fraction, full_finetune)
             if step >= self.stop_step:
                 control.should_training_stop = True
             if self.sigterm:
-                control.should_save = True
+                control.should_save = save_resume_state   # P59: a weights-only checkpoint cannot be resumed
                 control.should_training_stop = True
             return control
 
         def on_save(self, args, state, control, **kwargs):
-            for old in checkpoint_dirs(args.output_dir)[:-1]:
-                slim_checkpoint(old, full_finetune)
+            if not state.is_world_process_zero:
+                return
+            ckpts = checkpoint_dirs(args.output_dir)
+            if save_resume_state:
+                for old in ckpts[:-1]:
+                    slim_checkpoint(old, full_finetune)
+            else:   # P59: no checkpoint keeps resume state, so the newest one is slimmed too, then maybe moved
+                slim_checkpoint(ckpts[-1], full_finetune)
+                if spill:
+                    spill_checkpoint(ckpts[-1], spill)
 
         def on_log(self, args, state, control, logs=None, **kwargs):
-            if not logs or any(k.startswith("eval_") for k in logs):
+            if not state.is_world_process_zero or not logs or any(k.startswith("eval_") for k in logs):
                 return
             record = {"step": state.global_step, "epoch": state.epoch, **logs}
             if torch.cuda.is_available():
@@ -198,6 +301,8 @@ def make_callback(run_dir, n_checkpoints, n_early, stop_fraction, full_finetune)
                 f.write(json.dumps(record) + "\n")
 
         def on_evaluate(self, args, state, control, metrics=None, **kwargs):
+            if not state.is_world_process_zero:
+                return
             with open(Path(run_dir) / "val_log.jsonl", "a") as f:
                 f.write(json.dumps({"step": state.global_step, **(metrics or {})}) + "\n")
 
@@ -212,6 +317,8 @@ def build_trainer(cfg, output_dir, train_ds, val_ds, **overrides):
     `overrides` replace DPOConfig fields; only loradiv.timing uses them (max_steps, disable_tqdm).
     The reference model is ref_model=None: TRL uses the adapter-disabled base model for LoRA, and a
     frozen copy of the starting model for full fine-tuning.
+    With training.fsdp_gpus above 1 (P59), the policy and the reference model are sharded with FSDP2 over
+    that many GPUs (see FSDPDPOTrainer for precision), and checkpoints are saved as one full state dict.
     """
     import torch
     from peft import LoraConfig
@@ -219,6 +326,7 @@ def build_trainer(cfg, output_dir, train_ds, val_ds, **overrides):
     from trl import DPOConfig, DPOTrainer
 
     t = cfg["training"]
+    n_gpus = t.get("fsdp_gpus", 1)
     tokenizer = load_tokenizer(cfg["model"])   # P28, P29: no change for Qwen
     model = AutoModelForCausalLM.from_pretrained(cfg["model"]["name"], revision=cfg["model"]["revision"],
                                                  torch_dtype=torch.float32)
@@ -239,15 +347,48 @@ def build_trainer(cfg, output_dir, train_ds, val_ds, **overrides):
         learning_rate=t["learning_rate"],
         num_train_epochs=t["epochs"], per_device_train_batch_size=t["per_device_batch_size"],
         per_device_eval_batch_size=t["per_device_batch_size"],
-        gradient_accumulation_steps=t["effective_batch_size"] // t["per_device_batch_size"],
+        gradient_accumulation_steps=t["effective_batch_size"] // (t["per_device_batch_size"] * n_gpus),
         optim=t["optimizer"], lr_scheduler_type=t["lr_scheduler"], warmup_steps=t["warmup_ratio"],
         weight_decay=t["weight_decay"], max_grad_norm=t["max_grad_norm"], bf16=use_bf16,
         gradient_checkpointing=t["gradient_checkpointing"],
         seed=t["seed"], logging_steps=1, save_strategy="no", eval_strategy="no", report_to=[],
     )
+    if not t.get("save_resume_state", True):
+        fields["save_only_model"] = True   # P59: weights only, no optimizer, scheduler or RNG state
+    trainer_class = DPOTrainer
+    if n_gpus > 1:
+        if peft_config is not None:
+            raise SystemExit("fsdp_gpus > 1 is only for full fine-tuning (P59)")
+        # FSDP2; each decoder layer is one shard unit (found from the model's _no_split_modules). A full state
+        # dict is gathered on rank 0 for every save, so checkpoints look the same as on one GPU.
+        fields.update(fsdp="full_shard auto_wrap",
+                      fsdp_config={"version": 2, "state_dict_type": "FULL_STATE_DICT", "reshard_after_forward": True},
+                      ddp_timeout=3600)   # rank 0 converts (and maybe moves) each checkpoint while the others wait
+        trainer_class = fsdp_dpo_trainer_class(DPOTrainer)
     args = DPOConfig(**{**fields, **overrides})
-    return DPOTrainer(model=model, ref_model=None, args=args, train_dataset=train_ds, eval_dataset=val_ds,
-                      processing_class=tokenizer, peft_config=peft_config)
+    return trainer_class(model=model, ref_model=None, args=args, train_dataset=train_ds, eval_dataset=val_ds,
+                         processing_class=tokenizer, peft_config=peft_config)
+
+
+def fsdp_dpo_trainer_class(dpo_trainer):
+    """DPOTrainer whose FSDP shards keep fp32 weights in the forward and backward pass, as on one GPU (D25).
+
+    By default Accelerate gives FSDP a bf16 policy with bf16=True: each layer's weights are rounded to bf16
+    when gathered and gradients are summed across GPUs in bf16. This sets param, reduce and output dtype to
+    fp32 instead, so the bf16 compute comes only from autocast, exactly as in the single-GPU runs. It is set
+    right after the Accelerator is created, before TRL shards the reference model and before the policy is
+    sharded at the start of training, so both models use it.
+    """
+    import torch
+    from torch.distributed.fsdp import MixedPrecisionPolicy
+
+    class FSDPDPOTrainer(dpo_trainer):
+        def create_accelerator_and_postprocess(self):
+            super().create_accelerator_and_postprocess()
+            self.accelerator.state.fsdp_plugin.mixed_precision_policy = MixedPrecisionPolicy(
+                param_dtype=torch.float32, reduce_dtype=torch.float32, output_dtype=torch.float32)
+
+    return FSDPDPOTrainer
 
 
 # ---------------------------------------------------------------- main
@@ -261,9 +402,17 @@ def train(cfg, allow_dirty=False):
     t = cfg["training"]
     if t["learning_rate"] is None or t["per_device_batch_size"] is None:
         raise SystemExit("learning_rate and per_device_batch_size must be set in the experiment config")
-    if t["effective_batch_size"] % t["per_device_batch_size"] != 0:
-        raise SystemExit("effective_batch_size must be a multiple of per_device_batch_size")
+    n_gpus = t.get("fsdp_gpus", 1)
+    if t["effective_batch_size"] % (t["per_device_batch_size"] * n_gpus) != 0:
+        raise SystemExit("effective_batch_size must be a multiple of per_device_batch_size * fsdp_gpus")
+    if int(os.environ.get("WORLD_SIZE", "1")) != n_gpus:
+        raise SystemExit(f"fsdp_gpus is {n_gpus} but {os.environ.get('WORLD_SIZE', '1')} processes run; "
+                         f"launch with torchrun --nproc_per_node={n_gpus} (P59)")
     full_finetune = cfg["treatment"]["type"] == "full"
+    save_resume_state = t.get("save_resume_state", True)
+    spill = parse_spill(os.environ.get("LORADIV_SPILL"))
+    if spill and save_resume_state:
+        raise SystemExit("LORADIV_SPILL is only for runs with save_resume_state: false (P59)")
 
     run_dir = run_dir_for(cfg)
     run_id = run_dir.name
@@ -271,7 +420,12 @@ def train(cfg, allow_dirty=False):
     output_dir = run_dir / "checkpoints"
     status_path = run_dir / "status.json"
 
-    if run_dir.exists():
+    if not save_resume_state and checkpoint_dirs(output_dir):
+        raise SystemExit(f"{run_id} has checkpoints from a stopped run and saves no resume state (P59), so it "
+                         f"cannot resume; ask Nafis before moving or deleting that run directory")
+    if not is_main_process():   # FSDP: rank 0 alone checks, creates and records the run directory (next branches)
+        wait_for_file(run_dir / "config.yaml")
+    elif run_dir.exists():
         saved = yaml.safe_load((run_dir / "config.yaml").read_text())
         if saved != cfg:
             raise SystemExit(f"{run_dir} exists with a different config; refusing to reuse it")
@@ -286,22 +440,27 @@ def train(cfg, allow_dirty=False):
                                         cfg["data"]["eval_prompts"]])
         prov["allow_dirty"] = allow_dirty
         atomic_write_json(run_dir / "provenance.json", prov)
-    update_index(runs_dir, run_id, {"status": "running", "prefix": run_prefix(cfg), "path": str(run_dir)})
+    if is_main_process():
+        update_index(runs_dir, run_id, {"status": "running", "prefix": run_prefix(cfg), "path": str(run_dir)})
 
     train_ds, val_ds = load_pairs(cfg)
     trainer = build_trainer(cfg, output_dir, train_ds, val_ds)
 
-    callback = make_callback(run_dir, t["n_checkpoints"], t["n_early_checkpoints"], t["stop_fraction"], full_finetune)
+    callback = make_callback(run_dir, t["n_checkpoints"], t["n_early_checkpoints"], t["stop_fraction"], full_finetune,
+                             save_resume_state, spill)
     trainer.add_callback(callback)
 
-    existing = checkpoint_dirs(output_dir)
+    existing = checkpoint_dirs(output_dir)   # always empty without resume state (checked above)
     trainer.train(resume_from_checkpoint=str(existing[-1]) if existing else None)
 
+    if not is_main_process():
+        return run_dir
     if callback.sigterm:
         update_index(runs_dir, run_id, {"status": "preempted"})
         return run_dir
-    for ckpt in checkpoint_dirs(output_dir):  # run finished: no checkpoint needs resume state any more
-        slim_checkpoint(ckpt, full_finetune)
+    if save_resume_state:   # without resume state every checkpoint was slimmed when it was saved
+        for ckpt in checkpoint_dirs(output_dir):  # run finished: no checkpoint needs resume state any more
+            slim_checkpoint(ckpt, full_finetune)
     atomic_write_json(status_path, {"status": "finished", "end_time": datetime.now(timezone.utc).isoformat()})
     update_index(runs_dir, run_id, {"status": "finished"})
     return run_dir

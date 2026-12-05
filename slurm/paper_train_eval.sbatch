@@ -70,6 +70,7 @@ RUN_TAG=$(python -c "import sys; from loradiv.utils import load_config, resolve_
 case "$RUN_TAG" in
     q1.5b)  REF_RUN=/data/nafisazad/lora-div/runs/q1.5b_ref_52b8a2 ;;    # job 586777 (P3)
     o1bsft) REF_RUN=/data/nafisazad/lora-div/runs/o1bsft_ref_0f3782 ;;   # P41
+    o7bsft) REF_RUN=/data/nafisazad/lora-div/runs/o7bsft_ref_9d815a ;;   # P58
     *) echo "no step-0 reference for run_tag $RUN_TAG"; exit 1 ;;
 esac
 REF_EVAL_DIR=$REF_RUN/eval/step_0
