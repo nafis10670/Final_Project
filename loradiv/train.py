@@ -374,6 +374,8 @@ def build_trainer(cfg, output_dir, train_ds, val_ds, **overrides):
                       # copy on every GPU in every process. The revision pins it like the policy.
                       model_init_kwargs={"device_map": None, "revision": cfg["model"]["revision"]})
         trainer_class = fsdp_dpo_trainer_class(DPOTrainer)
+        import trl.trainer.dpo_trainer as trl_dpo   # P63: TRL calls prepare_fsdp by this module-level name
+        trl_dpo.prepare_fsdp = shard_reference_per_layer
     args = DPOConfig(**{**fields, **overrides})
     return trainer_class(model=model, ref_model=None, args=args, train_dataset=train_ds, eval_dataset=val_ds,
                          processing_class=tokenizer, peft_config=peft_config)
@@ -397,7 +399,39 @@ def fsdp_dpo_trainer_class(dpo_trainer):
             self.accelerator.state.fsdp_plugin.mixed_precision_policy = MixedPrecisionPolicy(
                 param_dtype=torch.float32, reduce_dtype=torch.float32, output_dtype=torch.float32)
 
+        def _precompute_ref_logps(self, dataset, name, batch_size):
+            """TRL's precompute (P62), with the GPU memory of every process printed before and after (P63)."""
+            def report(when):
+                print(f"[rank {os.environ.get('RANK', '0')}] {when} {name} precompute: "
+                      f"allocated {torch.cuda.memory_allocated() / 1e9:.1f} GB, "
+                      f"reserved {torch.cuda.memory_reserved() / 1e9:.1f} GB", flush=True)
+            report("before")
+            out = super()._precompute_ref_logps(dataset, name, batch_size)
+            report("after")
+            return out
+
     return FSDPDPOTrainer
+
+
+def shard_reference_per_layer(model, accelerator):
+    """Shard TRL's frozen reference model with FSDP2 one decoder layer at a time, then the rest as the root (P63).
+
+    Replaces trl's prepare_fsdp, which shards the whole reference as one unit, so every forward pass gathered all
+    29 GB of the 7B fp32 reference on every GPU (jobs 656935 and 657479 ran out of memory there). Per layer, a
+    forward pass gathers one layer (about 0.9 GB) at a time, like the policy. Same fp32 policy as the trainer
+    (FSDPDPOTrainer). The decoder-layer class comes from the model's _no_split_modules, as for the policy.
+    """
+    from torch.distributed.fsdp import fully_shard
+    policy = accelerator.state.fsdp_plugin.mixed_precision_policy
+    layer_classes = set(model._no_split_modules or [])
+    layers = [m for m in model.modules() if type(m).__name__ in layer_classes]
+    if not layers:
+        raise RuntimeError(f"no decoder layers of {sorted(layer_classes)} found to shard")
+    for layer in layers:
+        fully_shard(layer, mp_policy=policy, reshard_after_forward=True)
+    fully_shard(model, mp_policy=policy, reshard_after_forward=True)
+    model.eval()
+    return model
 
 
 # ---------------------------------------------------------------- main
