@@ -17,6 +17,11 @@
 # OLMo-2-1B-SFT pilot (P48); --job-name overrides the 1.5B name below:
 #   sbatch --array=0-1%2 --job-name=o1bsft-train-eval slurm/paper_train_eval.sbatch configs/paper/o1bsft_pilot_lora_runs.txt
 #   sbatch --array=<seed> --job-name=o1bsft-train-eval slurm/paper_train_eval.sbatch configs/paper/o1bsft_pilot_full_runs.txt
+# OLMo-2-7B-SFT LoRA main sweep (P64): about 13 GPU-h per run (P58), so a longer --time and more RAM. Each LoRA
+# checkpoint is merged into a temporary 15 GB bf16 copy for evaluation (D26), and array tasks evaluate at about the
+# same time, so the merged copies go to /general (SCRATCH_DIR) and at most 3 tasks run at once:
+#   sbatch --array=0-11%3 --job-name=o7bsft-train-eval --time=18:00:00 --mem=128G \
+#     --export=ALL,SCRATCH_DIR=/general/nafisazad/lora-div/scratch slurm/paper_train_eval.sbatch configs/paper/o7bsft_main_lora_runs.txt
 #SBATCH --job-name=q1.5b-train-eval
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52
@@ -102,5 +107,8 @@ if ! grep -qs '"finished"' "$RUN_DIR/status.json"; then
     echo "training did not finish (stopped by SIGTERM?); not evaluating"; exit 1
 fi
 
-python -m loradiv.evaluate --config "$RUN_DIR/config.yaml" --run-dir "$RUN_DIR" --reference-eval-dir "$REF_EVAL_DIR"
+# P64: SCRATCH_DIR (optional) holds the temporary merged LoRA weights, one subfolder per run; default: the run folder.
+SCRATCH_ARGS=()
+if [ -n "${SCRATCH_DIR:-}" ]; then SCRATCH_ARGS=(--scratch-dir "$SCRATCH_DIR/$(basename "$RUN_DIR")"); fi
+python -m loradiv.evaluate --config "$RUN_DIR/config.yaml" --run-dir "$RUN_DIR" --reference-eval-dir "$REF_EVAL_DIR" "${SCRATCH_ARGS[@]}"
 echo "done: $RUN_DIR"

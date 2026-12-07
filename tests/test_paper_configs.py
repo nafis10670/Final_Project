@@ -455,3 +455,28 @@ def test_o7bsft_lora_lr_tuning_extension_configs():
     assert found == {16: 3e-4, 1: 1e-3}
     grid_ids = {run_dir_for(resolve_config(load_config(p))).name for p in run_list("paper/o7bsft_lr_tuning_lora_runs.txt")}
     assert len(run_ids) == 2 and not run_ids & grid_ids   # new run directories, never a P60 one
+
+
+O7BSFT_FINAL_LR = {"r1": 3e-4, "r4": 1e-4, "r16": 1e-4, "r64": 1e-5}  # P63: D29 rule at OLMo-2-7B-SFT
+
+
+def test_o7bsft_main_lora_configs_and_run_list():
+    main_dir = REPO / "configs" / "paper" / "o7bsft_main"
+    paths = sorted(main_dir.glob("r*.yaml"))
+    assert len(paths) == 12
+    assert set(run_list("paper/o7bsft_main_lora_runs.txt")) == set(paths)
+    run_ids = set()
+    for path in paths:
+        cfg = resolve_config(load_config(path))
+        t = cfg["training"]
+        arm = run_prefix(cfg).split("_")[1]
+        assert run_prefix(cfg).startswith("o7bsft_") and cfg["scope"] == "paper"
+        assert cfg["model"]["name"] == "allenai/OLMo-2-1124-7B-SFT" and cfg["treatment"]["type"] == "lora"
+        assert path.stem == f"{arm}_s{t['seed']}" and t["learning_rate"] == O7BSFT_FINAL_LR[arm]
+        assert t["stop_fraction"] == 1.0 and t["n_checkpoints"] == 6 and t["n_early_checkpoints"] == 3
+        assert t["beta"] == 0.1 and t["per_device_batch_size"] == 4   # P58
+        assert "fsdp_gpus" not in t and "save_resume_state" not in t   # one GPU, resumable
+        assert planned_steps(626, t["n_checkpoints"], 1.0, t["n_early_checkpoints"])[0] == [13, 26, 52, 104, 209, 313,
+                                                                                         417, 522, 626]
+        run_ids.add(run_dir_for(cfg).name)
+    assert len(run_ids) == 12 and {s for p in paths for s in [p.stem[-2:]]} == {"s0", "s1", "s2"}

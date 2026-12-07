@@ -1,0 +1,10 @@
+# Paper scope, OLMo-2-7B-SFT main-sweep LoRA run (docs/decisions_paper.md P63, P64; learning rate from the D29 rule).
+# Full length: 626 steps, 9 checkpoints (D31). One A6000; resumable as before (no FSDP settings).
+base: ../o7bsft_base.yaml
+treatment:
+  type: lora
+  lora:
+    r: 64
+training:
+  learning_rate: 1.0e-5
+  seed: 0
