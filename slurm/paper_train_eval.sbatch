@@ -17,10 +17,10 @@
 # OLMo-2-1B-SFT pilot (P48); --job-name overrides the 1.5B name below:
 #   sbatch --array=0-1%2 --job-name=o1bsft-train-eval slurm/paper_train_eval.sbatch configs/paper/o1bsft_pilot_lora_runs.txt
 #   sbatch --array=<seed> --job-name=o1bsft-train-eval slurm/paper_train_eval.sbatch configs/paper/o1bsft_pilot_full_runs.txt
-# OLMo-2-7B-SFT LoRA main sweep (P64): about 13 GPU-h per run (P58), so a longer --time and more RAM. Each LoRA
+# OLMo-2-7B-SFT LoRA main sweep (P64, P65): about 15.5 GPU-h per run (13 checkpoints), so a longer --time and more RAM. Each LoRA
 # checkpoint is merged into a temporary 15 GB bf16 copy for evaluation (D26), and array tasks evaluate at about the
 # same time, so the merged copies go to /general (SCRATCH_DIR) and at most 3 tasks run at once:
-#   sbatch --array=0-11%3 --job-name=o7bsft-train-eval --time=18:00:00 --mem=128G \
+#   sbatch --array=0-11%3 --job-name=o7bsft-train-eval --time=20:00:00 --mem=128G \
 #     --export=ALL,SCRATCH_DIR=/general/nafisazad/lora-div/scratch slurm/paper_train_eval.sbatch configs/paper/o7bsft_main_lora_runs.txt
 #SBATCH --job-name=q1.5b-train-eval
 #SBATCH --partition=CSSAI

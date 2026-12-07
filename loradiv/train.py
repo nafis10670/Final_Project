@@ -81,19 +81,22 @@ def run_prefix(cfg):
     return f"{cfg['run_tag']}_{prefix}" if cfg.get("run_tag") else prefix
 
 
-def planned_steps(max_steps, n_checkpoints, stop_fraction, n_early=0):
+def planned_steps(max_steps, n_checkpoints, stop_fraction, n_early=0, extra=()):
     """Steps at which to save and evaluate.
 
     Full runs: n_checkpoints evenly spaced steps ending at max_steps, e.g. 626 steps and 6 checkpoints
     give [104, 209, 313, 417, 522, 626]. n_early adds checkpoints inside the first interval by halving it
     again and again (D31): with n_early=3 the first interval 626/6 gives 52, 26, 13, so the plan becomes
     [13, 26, 52, 104, 209, 313, 417, 522, 626]. LR-tuning runs: only the stop step, ceil(stop_fraction * max_steps).
+    `extra` adds listed steps to that plan (training.extra_checkpoints, P65; empty by default, so every earlier
+    run's plan is unchanged). The standard steps always stay in the plan, so an analysis can use them alone.
     Returns (save_steps, eval_steps, stop_step).
     """
     stop_step = max_steps if stop_fraction >= 1.0 else math.ceil(stop_fraction * max_steps)
     save_steps = [round(k * max_steps / n_checkpoints) for k in range(1, n_checkpoints + 1)]
     if n_checkpoints > 0:
         save_steps += [round(max_steps / n_checkpoints / 2 ** k) for k in range(1, n_early + 1)]
+        save_steps += list(extra)
     save_steps = sorted({s for s in save_steps if 1 <= s <= stop_step})
     eval_steps = sorted(set(save_steps) | {stop_step})
     return save_steps, eval_steps, stop_step
@@ -236,7 +239,8 @@ def spill_checkpoint(ckpt_dir, budgets):
 
 # ---------------------------------------------------------------- callbacks
 
-def make_callback(run_dir, n_checkpoints, n_early, stop_fraction, full_finetune, save_resume_state=True, spill=()):
+def make_callback(run_dir, n_checkpoints, n_early, stop_fraction, full_finetune, save_resume_state=True, spill=(),
+                  extra=()):
     """A TrainerCallback that controls saving, evaluation, stopping, SIGTERM, and the JSONL logs.
 
     The plan of save and eval steps is computed in on_train_begin from the trainer's own full-length
@@ -262,7 +266,7 @@ def make_callback(run_dir, n_checkpoints, n_early, stop_fraction, full_finetune,
 
         def on_train_begin(self, args, state, control, **kwargs):
             self.save_steps, self.eval_steps, self.stop_step = planned_steps(state.max_steps, n_checkpoints,
-                                                                             stop_fraction, n_early)
+                                                                             stop_fraction, n_early, extra)
             if state.is_world_process_zero:
                 atomic_write_json(Path(run_dir) / "planned_steps.json",
                                   {"max_steps": state.max_steps, "save_steps": self.save_steps,
@@ -490,7 +494,7 @@ def train(cfg, allow_dirty=False):
     trainer = build_trainer(cfg, output_dir, train_ds, val_ds)
 
     callback = make_callback(run_dir, t["n_checkpoints"], t["n_early_checkpoints"], t["stop_fraction"], full_finetune,
-                             save_resume_state, spill)
+                             save_resume_state, spill, t.get("extra_checkpoints", []))
     trainer.add_callback(callback)
 
     existing = checkpoint_dirs(output_dir)   # always empty without resume state (checked above)

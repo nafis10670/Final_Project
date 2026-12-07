@@ -476,7 +476,10 @@ def test_o7bsft_main_lora_configs_and_run_list():
         assert t["stop_fraction"] == 1.0 and t["n_checkpoints"] == 6 and t["n_early_checkpoints"] == 3
         assert t["beta"] == 0.1 and t["per_device_batch_size"] == 4   # P58
         assert "fsdp_gpus" not in t and "save_resume_state" not in t   # one GPU, resumable
-        assert planned_steps(626, t["n_checkpoints"], 1.0, t["n_early_checkpoints"])[0] == [13, 26, 52, 104, 209, 313,
-                                                                                         417, 522, 626]
+        standard = planned_steps(626, t["n_checkpoints"], 1.0, t["n_early_checkpoints"])[0]
+        assert standard == [13, 26, 52, 104, 209, 313, 417, 522, 626]   # D31: the primary test uses these (P65)
+        assert t["extra_checkpoints"] == [39, 65, 78, 91]               # P65: dense early band, robustness only
+        assert planned_steps(626, t["n_checkpoints"], 1.0, t["n_early_checkpoints"], t["extra_checkpoints"])[0] == [
+            13, 26, 39, 52, 65, 78, 91, 104, 209, 313, 417, 522, 626]
         run_ids.add(run_dir_for(cfg).name)
     assert len(run_ids) == 12 and {s for p in paths for s in [p.stem[-2:]]} == {"s0", "s1", "s2"}

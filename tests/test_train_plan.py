@@ -52,3 +52,11 @@ def test_build_pairs():
     rows["a"]["chosen"].append({"role": "user", "content": "more"})
     with pytest.raises(ValueError):
         build_pairs(rows, ["a"])
+
+
+def test_planned_steps_with_extra_checkpoints():   # P65: dense early band at 7B; the standard 9 stay in the plan
+    standard, _, _ = planned_steps(626, 6, 1.0, n_early=3)
+    save, ev, stop = planned_steps(626, 6, 1.0, n_early=3, extra=[39, 65, 78, 91])
+    assert save == [13, 26, 39, 52, 65, 78, 91, 104, 209, 313, 417, 522, 626] and ev == save and stop == 626
+    assert set(standard) <= set(save)
+    assert planned_steps(626, 6, 1.0, n_early=3, extra=[52, 700])[0] == standard   # duplicates and steps past the end dropped
