@@ -410,11 +410,36 @@ def fsdp_dpo_trainer_class(dpo_trainer):
                       f"allocated {torch.cuda.memory_allocated() / 1e9:.1f} GB, "
                       f"reserved {torch.cuda.memory_reserved() / 1e9:.1f} GB", flush=True)
             report("before")
+            dataset = shared_file_dataset(dataset, Path(self.args.output_dir).parent / "ref_logps_cache", name,
+                                          self.accelerator)
             out = super()._precompute_ref_logps(dataset, name, batch_size)
             report("after")
             return out
 
     return FSDPDPOTrainer
+
+
+def shared_file_dataset(dataset, folder, name, accelerator):
+    """The same rows as dataset, read from one Arrow file in folder that every process can open (P66).
+
+    TRL's reference log-prob precompute writes its cache file (on rank 0 only) next to the dataset's own file.
+    A dataset built in memory (Dataset.from_list) has no file, so each process put the cache path in its own
+    temporary folder and ranks 1 to 3 could not find rank 0's file (job 658107). Rank 0 writes the copy once;
+    every rank then reads that copy, so the cache file lands in the shared folder.
+    """
+    import torch.distributed as dist
+    from datasets import Dataset
+    if dataset.cache_files:
+        return dataset
+    paths = [str(Path(folder).resolve() / f"{name}_{dataset._fingerprint}.arrow")]
+    if dist.is_initialized():
+        dist.broadcast_object_list(paths, src=0)   # one path for all ranks, chosen by rank 0
+    path = Path(paths[0])
+    if accelerator.is_main_process and not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        dataset.map(None, batched=True, cache_file_name=str(path), desc=f"Writing shared copy of {name} dataset")
+    accelerator.wait_for_everyone()
+    return Dataset.from_file(str(path))
 
 
 def shard_reference_per_layer(model, accelerator):
