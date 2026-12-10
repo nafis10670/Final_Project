@@ -17,6 +17,9 @@ the timing runs the same code as a real P59 run (fp32 shard policy, bf16 autocas
                  (full state dict gathered on rank 0, then converted to bf16), timed. The saved test checkpoint
                  is deleted afterwards; it is a timing artifact, not a result.
 The learning rate is the placeholder of loradiv.timing (1e-6): it does not change step time or memory.
+Memory (P68) is in GiB (2**30 bytes) although the keys say "gb", as in loradiv.timing. The peak counters are reset
+after the reference log-prob precompute, so peak_* is the training peak (the one D28 judges) and precompute_peak_*
+is the peak before training (loading and sharding the reference, then its precompute), both on the fullest GPU.
 """
 
 import argparse
@@ -61,8 +64,13 @@ def max_over_ranks(value):
     return t.item()
 
 
+def precompute_peak(trainer):
+    """Peak allocated and reserved GiB of the reference log-prob precompute on the fullest GPU (P68)."""
+    return {f"precompute_{k}": round(max_over_ranks(v), 2) for k, v in trainer.precompute_peak_gib.items()}
+
+
 def peak_memory():
-    """Peak allocated and reserved GB on the fullest GPU."""
+    """Peak allocated and reserved GiB on the fullest GPU."""
     import torch
     return {"peak_allocated_gb": round(max_over_ranks(torch.cuda.max_memory_allocated() / 2**30), 2),
             "peak_reserved_gb": round(max_over_ranks(torch.cuda.max_memory_reserved() / 2**30), 2)}
@@ -79,7 +87,7 @@ def probe(cfg, batch_size, n_gpus, out_dir):
     result = {"per_device_batch_size": batch_size, "n_gpus": n_gpus,
               "gradient_accumulation_steps": cfg["training"]["effective_batch_size"] // (batch_size * n_gpus),
               "probe_pair_token_lengths": lengths, "second_step_s": round(timer.times[1] - timer.times[0], 2),
-              **peak_memory()}
+              **peak_memory(), **precompute_peak(trainer)}
     if train.is_main_process():
         atomic_write_json(out_dir / f"probe_b{batch_size}.json", result)
     return result
@@ -115,7 +123,7 @@ def throughput(cfg, n_gpus, out_dir, gpu_gb):
               "setup_s": round(setup_s, 1), "sec_per_step": round(sum(gaps) / len(gaps), 3),
               "sec_per_step_min_max": [round(min(gaps), 3), round(max(gaps), 3)], "n_steps_timed": len(gaps),
               "val_eval_s": round(eval_s, 1), "val_eval_loss_placeholder_lr": val_metrics.get("eval_loss"),
-              "checkpoint_gather_and_save_s": round(gather_save_s, 1), **peak_memory()}
+              "checkpoint_gather_and_save_s": round(gather_save_s, 1), **peak_memory(), **precompute_peak(trainer)}
     if train.is_main_process():
         result["checkpoint_fp32_gb"] = round(train.dir_size_gb(save_dir), 2)
         t0 = time.perf_counter()

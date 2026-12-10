@@ -30,6 +30,7 @@ export HF_HOME=/general/nafisazad/hf
 export HF_DATASETS_CACHE=$HF_HOME/datasets
 export TORCH_HOME=$HF_HOME/torch
 export HF_HUB_OFFLINE=1
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True   # P68: less fragmentation (job 660164 had 2.7 GiB reserved but unused)
 STORE_DIR=${STORE_DIR:-/data/nafisazad/lora-div}   # P22
 export LORADIV_RUNS_DIR=$STORE_DIR/runs
 mkdir -p "$LORADIV_RUNS_DIR"
@@ -46,7 +47,7 @@ echo "commit: $(git rev-parse HEAD)  dirty files: $(git status --porcelain | wc 
 echo "host: $(hostname)  job: $SLURM_JOB_ID  config: $CFG  spill: ${LORADIV_SPILL:-none}"
 nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv
 
-python -m pytest tests/test_train_plan.py tests/test_checkpoints.py tests/test_paper_configs.py -q
+python -m pytest tests/test_train_plan.py tests/test_checkpoints.py tests/test_paper_configs.py tests/test_fsdp_fields.py tests/test_shared_dataset.py -q
 python - "$CFG" <<'PY'
 import sys
 from loradiv.utils import load_config, resolve_config

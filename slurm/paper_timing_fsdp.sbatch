@@ -4,6 +4,8 @@
 # fails (out of memory), then times the largest one under the D28 limit, including one P59 checkpoint save.
 # The job fails (non-zero exit) if no batch size fits or the throughput step fails (P61: job 656935 showed
 # COMPLETED after a failure). The throughput setup time includes the reference log-prob precompute (P62).
+# P68: each probe prints GPU memory after the reference is freed, once the policy is sharded, after steps 1 to 3,
+# and (on out of memory) PyTorch's memory summary, so a failure shows where the memory went.
 # Writes <runs>/timing/<date>_fsdp/: config.yaml, provenance.json, probe_b<b>.json, throughput.json.
 # The save test needs about 29 GB free on /data for a few minutes (fp32, then bf16, then deleted).
 # Submit from the repo root on the GAIVI login node:
@@ -26,6 +28,7 @@ export HF_HOME=/general/nafisazad/hf
 export HF_DATASETS_CACHE=$HF_HOME/datasets
 export TORCH_HOME=$HF_HOME/torch
 export HF_HUB_OFFLINE=1
+export PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True   # P68: less fragmentation (job 660164 had 2.7 GiB reserved but unused)
 export LORADIV_RUNS_DIR=/data/nafisazad/lora-div/runs
 export TMPDIR=$HOME/tmp PIP_CACHE_DIR=$HOME/.cache/pip CONDA_PKGS_DIRS=$HOME/.conda/pkgs   # /tmp quota is 2 GB
 mkdir -p "$TMPDIR"
@@ -40,7 +43,7 @@ OUT=$LORADIV_RUNS_DIR/timing/$(date +%Y%m%d_%H%M%S)_fsdp
 echo "commit: $(git rev-parse HEAD)  dirty files: $(git status --porcelain | wc -l)"
 echo "host: $(hostname)  job: $SLURM_JOB_ID  config: $CFG  out: $OUT"
 nvidia-smi --query-gpu=index,name,memory.used,memory.total --format=csv
-python -m pytest tests/test_train_plan.py tests/test_checkpoints.py tests/test_paper_configs.py -q || exit 1
+python -m pytest tests/test_train_plan.py tests/test_checkpoints.py tests/test_paper_configs.py tests/test_fsdp_fields.py tests/test_shared_dataset.py -q || exit 1
 
 for B in 1 2 4 8; do
     echo "=== probe per-device batch $B"

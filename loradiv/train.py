@@ -40,6 +40,7 @@ replaced by a symlink, so evaluation finds every checkpoint at the usual path.
 """
 
 import argparse
+import gc
 import json
 import math
 import os
@@ -317,6 +318,29 @@ def make_callback(run_dir, n_checkpoints, n_early, stop_fraction, full_finetune,
 
 # ---------------------------------------------------------------- trainer
 
+def fsdp_fields(cfg):
+    """The DPOConfig fields that turn on FSDP2 full fine-tuning over several GPUs (P59 to P62, P68)."""
+    return dict(
+        # FSDP2; each decoder layer is one shard unit (found from the model's _no_split_modules). A full state
+        # dict is gathered on rank 0 for every save, so checkpoints look the same as on one GPU.
+        fsdp="full_shard auto_wrap",
+        fsdp_config={"version": 2, "state_dict_type": "FULL_STATE_DICT", "reshard_after_forward": True},
+        ddp_timeout=3600,   # rank 0 converts (and maybe moves) each checkpoint while the others wait
+        # P68: reduce-scatter the gradients after every micro-batch. Without this, the Trainer runs all but the
+        # last micro-batch of an optimizer step under accelerator.no_sync; FSDP2 then skips the reduce-scatter and
+        # keeps each parameter's full-size (unsharded) fp32 gradient, so every GPU holds the gradients of the whole
+        # model: 27.2 GiB at 7B (job 660164 ran out of memory there). The summed gradient is the same; only the
+        # number of gradient exchanges per optimizer step changes.
+        accelerator_config={"gradient_accumulation_kwargs": {"sync_each_batch": True}},
+        # P62: the frozen reference scores every training and validation pair once, before training, under the
+        # same bf16 autocast; then it is freed (P68), so training holds only the policy.
+        precompute_ref_log_probs=True,
+        # P61: TRL loads the reference itself; under FSDP it would use device_map="auto" and put a copy on every
+        # GPU in every process. The revision pins it like the policy.
+        model_init_kwargs={"device_map": None, "revision": cfg["model"]["revision"]},
+    )
+
+
 def build_trainer(cfg, output_dir, train_ds, val_ds, **overrides):
     """TRL DPOTrainer for one config: the fp32 model (D25), LoRA or full fine-tuning, and the DPOConfig.
 
@@ -365,18 +389,7 @@ def build_trainer(cfg, output_dir, train_ds, val_ds, **overrides):
     if n_gpus > 1:
         if peft_config is not None:
             raise SystemExit("fsdp_gpus > 1 is only for full fine-tuning (P59)")
-        # FSDP2; each decoder layer is one shard unit (found from the model's _no_split_modules). A full state
-        # dict is gathered on rank 0 for every save, so checkpoints look the same as on one GPU.
-        fields.update(fsdp="full_shard auto_wrap",
-                      fsdp_config={"version": 2, "state_dict_type": "FULL_STATE_DICT", "reshard_after_forward": True},
-                      ddp_timeout=3600,   # rank 0 converts (and maybe moves) each checkpoint while the others wait
-                      # P62: the frozen reference scores every training and validation pair once, before training,
-                      # under the same bf16 autocast; TRL then frees it, so training holds only the policy. TRL
-                      # shards the reference as one unit, so on-the-fly scoring would gather all of it on every GPU.
-                      precompute_ref_log_probs=True,
-                      # P61: TRL loads the reference itself; under FSDP it would use device_map="auto" and put a
-                      # copy on every GPU in every process. The revision pins it like the policy.
-                      model_init_kwargs={"device_map": None, "revision": cfg["model"]["revision"]})
+        fields.update(fsdp_fields(cfg))
         trainer_class = fsdp_dpo_trainer_class(DPOTrainer)
         import trl.trainer.dpo_trainer as trl_dpo   # P63: TRL calls prepare_fsdp by this module-level name
         trl_dpo.prepare_fsdp = shard_reference_per_layer
@@ -386,18 +399,36 @@ def build_trainer(cfg, output_dir, train_ds, val_ds, **overrides):
 
 
 def fsdp_dpo_trainer_class(dpo_trainer):
-    """DPOTrainer whose FSDP shards keep fp32 weights in the forward and backward pass, as on one GPU (D25).
+    """DPOTrainer for FSDP full fine-tuning over several GPUs (P59 to P68). Four changes to TRL's DPOTrainer:
 
-    By default Accelerate gives FSDP a bf16 policy with bf16=True: each layer's weights are rounded to bf16
-    when gathered and gradients are summed across GPUs in bf16. This sets param, reduce and output dtype to
-    fp32 instead, so the bf16 compute comes only from autocast, exactly as in the single-GPU runs. It is set
-    right after the Accelerator is created, before TRL shards the reference model and before the policy is
-    sharded at the start of training, so both models use it.
+    1. Precision (D25). By default Accelerate gives FSDP a bf16 policy with bf16=True: each layer's weights are
+       rounded to bf16 when gathered and gradients are summed across GPUs in bf16. This sets param, reduce and
+       output dtype to fp32 instead, so the bf16 compute comes only from autocast, exactly as in the single-GPU
+       runs. It is set right after the Accelerator is created, before TRL shards the reference model and before
+       the policy is sharded at the start of training, so both models use it.
+    2. The reference log-prob precompute reads each dataset from a file all processes share (P66).
+    3. After TRL's setup, the reference model is freed explicitly (P68), and the peak memory of the precompute
+       is stored in self.precompute_peak_gib before the peak counters are reset, so later peaks are training only.
+    4. GPU memory is printed at each stage, and a training step that runs out of memory prints PyTorch's memory
+       summary first (P68).
     """
     import torch
     from torch.distributed.fsdp import MixedPrecisionPolicy
 
     class FSDPDPOTrainer(dpo_trainer):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            # P68: TRL drops the reference after the precompute (self.ref_model = None), but an FSDP2 module and
+            # TRL's fused LM head forward refer to themselves, so Python frees the model only at its next cycle
+            # collection. Free it now. The policy is still on the CPU here (FSDP moves it in train()).
+            gc.collect()
+            torch.cuda.empty_cache()
+            print_gpu_memory("after the reference was freed")
+            self.precompute_peak_gib = {"peak_allocated_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2),
+                                        "peak_reserved_gb": round(torch.cuda.max_memory_reserved() / 2**30, 2)}
+            torch.cuda.reset_peak_memory_stats()   # from here on, peaks are training only (D28 judges those)
+            self.add_callback(memory_report_callback(self))
+
         def create_accelerator_and_postprocess(self):
             super().create_accelerator_and_postprocess()
             self.accelerator.state.fsdp_plugin.mixed_precision_policy = MixedPrecisionPolicy(
@@ -405,18 +436,55 @@ def fsdp_dpo_trainer_class(dpo_trainer):
 
         def _precompute_ref_logps(self, dataset, name, batch_size):
             """TRL's precompute (P62), with the GPU memory of every process printed before and after (P63)."""
-            def report(when):
-                print(f"[rank {os.environ.get('RANK', '0')}] {when} {name} precompute: "
-                      f"allocated {torch.cuda.memory_allocated() / 1e9:.1f} GB, "
-                      f"reserved {torch.cuda.memory_reserved() / 1e9:.1f} GB", flush=True)
-            report("before")
+            print_gpu_memory(f"before {name} precompute")
             dataset = shared_file_dataset(dataset, Path(self.args.output_dir).parent / "ref_logps_cache", name,
                                           self.accelerator)
             out = super()._precompute_ref_logps(dataset, name, batch_size)
-            report("after")
+            print_gpu_memory(f"after {name} precompute")
             return out
 
+        def training_step(self, *args, **kwargs):
+            """TRL's training step; on out of memory, prints PyTorch's memory summary first (P68)."""
+            try:
+                return super().training_step(*args, **kwargs)
+            except torch.cuda.OutOfMemoryError:
+                # every process that fails prints its own summary (job 660164 ran out on all 4 GPUs)
+                rank = os.environ.get("RANK", "0")
+                print_gpu_memory(f"out of memory in step {self.state.global_step + 1}")
+                print(f"[rank {rank}] memory summary:\n{torch.cuda.memory_summary(abbreviated=True)}", flush=True)
+                raise
+
     return FSDPDPOTrainer
+
+
+def print_gpu_memory(when):
+    """Print this process's allocated, reserved, peak allocated and peak reserved GPU memory, in GiB (2**30 bytes,
+    the unit of the D28 limit and of torch's own messages) (P63, P68)."""
+    import torch
+    g = 2**30
+    print(f"[rank {os.environ.get('RANK', '0')}] {when}: "
+          f"allocated {torch.cuda.memory_allocated() / g:.2f} GiB, "
+          f"reserved {torch.cuda.memory_reserved() / g:.2f} GiB, "
+          f"peak allocated {torch.cuda.max_memory_allocated() / g:.2f} GiB, "
+          f"peak reserved {torch.cuda.max_memory_reserved() / g:.2f} GiB", flush=True)
+
+
+def memory_report_callback(trainer):
+    """A TrainerCallback that prints GPU memory once the policy is sharded and after each of the first 3 steps (P68).
+    The line after step 1 includes the peak of the first optimizer step, where AdamW creates its state (13.6 GiB
+    per GPU at 7B) and, in its foreach update, a temporary as large as one more shard (about 6.8 GiB)."""
+    from transformers import TrainerCallback
+
+    class MemoryReport(TrainerCallback):
+        def on_train_begin(self, args, state, control, **kwargs):
+            on = getattr(trainer.accelerator.unwrap_model(trainer.model), "is_gradient_checkpointing", None)
+            print_gpu_memory(f"policy sharded, training starts (gradient checkpointing: {on})")
+
+        def on_step_end(self, args, state, control, **kwargs):
+            if state.global_step <= 3:
+                print_gpu_memory(f"after step {state.global_step}")
+
+    return MemoryReport()
 
 
 def shared_file_dataset(dataset, folder, name, accelerator):
