@@ -12,6 +12,10 @@
 # copies need rsync -L (copy the files, not the links).
 # Submit from the repo root on the GAIVI login node:
 #   sbatch --job-name=o7bsft-train-fsdp --time=48:00:00 slurm/paper_train_fsdp.sbatch <config.yaml>
+# 7B full fine-tuning LR tuning (P70), one job per learning rate (each needs all 4 GPUs, so they run one after
+# another; about 4.8 h each: 1.8 h reference precompute plus 157 steps at 65.6 s, P69):
+#   for c in $(cat configs/paper/o7bsft_lr_tuning_full_runs.txt); do
+#     sbatch --job-name=o7bsft-lrtune-full --time=08:00:00 slurm/paper_train_fsdp.sbatch "$c"; done
 #SBATCH --job-name=train-fsdp
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52

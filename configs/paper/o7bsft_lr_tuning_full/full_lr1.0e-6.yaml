@@ -1,0 +1,16 @@
+# Paper scope, OLMo-2-7B-SFT full fine-tuning LR tuning (docs/decisions_paper.md P70; D18 25% runs; D29 rule, grid
+# centered on the OLMo-2-1B-SFT full fine-tuning winner 1e-6, P47, one log step either side, as for the 7B LoRA arms,
+# P60). Selection: held-out DPO loss at the stop step (157). No checkpoints are saved.
+# FSDP over the 4 GPUs of GPU52 without resume state (P59), per-device batch 2 (P69: largest batch under the D28
+# limit; gradient accumulation 32 / (2 x 4) = 4, so the effective batch stays 32). Run with slurm/paper_train_fsdp.sbatch.
+base: ../o7bsft_base.yaml
+treatment:
+  type: full
+training:
+  learning_rate: 1.0e-6
+  stop_fraction: 0.25
+  n_checkpoints: 0
+  n_early_checkpoints: 0
+  per_device_batch_size: 2
+  fsdp_gpus: 4
+  save_resume_state: false
