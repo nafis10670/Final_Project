@@ -16,6 +16,10 @@
 # another; about 4.8 h each: 1.8 h reference precompute plus 157 steps at 65.6 s, P69):
 #   for c in $(cat configs/paper/o7bsft_lr_tuning_full_runs.txt); do
 #     sbatch --job-name=o7bsft-lrtune-full --time=08:00:00 slurm/paper_train_fsdp.sbatch "$c"; done
+# 7B full fine-tuning main seeds (P71), one seed at a time, checkpoints on /CSSAI (P70; about 14.8 h each, P69),
+# evaluation chained on one GPU (afterok), D35 copy-off before the next seed:
+#   sbatch --job-name=o7bsft-train-fsdp --time=20:00:00 --export=ALL,STORE_DIR=/CSSAI/nafisazad/lora-div \
+#     slurm/paper_train_fsdp.sbatch configs/paper/o7bsft_main/full_s<seed>.yaml
 #SBATCH --job-name=train-fsdp
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52

@@ -22,6 +22,10 @@
 # same time, so the merged copies go to /general (SCRATCH_DIR) and at most 3 tasks run at once:
 #   sbatch --array=0-11%3 --job-name=o7bsft-train-eval --time=20:00:00 --mem=128G \
 #     --export=ALL,SCRATCH_DIR=/general/nafisazad/lora-div/scratch slurm/paper_train_eval.sbatch configs/paper/o7bsft_main_lora_runs.txt
+# OLMo-2-7B-SFT full fine-tuning evaluation (P71): training runs first with slurm/paper_train_fsdp.sbatch (4 GPUs);
+# this job finds training finished and evaluates the 13 checkpoints (no merge needed). Same STORE_DIR as training:
+#   sbatch --array=<seed> --job-name=o7bsft-eval-full --time=12:00:00 --mem=128G --dependency=afterok:<train job> \
+#     --export=ALL,STORE_DIR=/CSSAI/nafisazad/lora-div slurm/paper_train_eval.sbatch configs/paper/o7bsft_main_full_runs.txt
 #SBATCH --job-name=q1.5b-train-eval
 #SBATCH --partition=CSSAI
 #SBATCH --nodelist=GPU52

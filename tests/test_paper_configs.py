@@ -506,3 +506,31 @@ def test_o7bsft_full_lr_tuning_configs_use_fsdp_and_save_no_checkpoints():
         found.append(t["learning_rate"])
         run_ids.add(run_dir_for(cfg).name)
     assert sorted(found) == O7BSFT_FULL_LR_GRID and len(run_ids) == 3
+
+
+def test_o7bsft_main_full_configs_and_run_list():
+    main_dir = REPO / "configs" / "paper" / "o7bsft_main"
+    paths = sorted(main_dir.glob("full_*.yaml"))
+    assert len(paths) == 3
+    assert run_list("paper/o7bsft_main_full_runs.txt") == paths   # seed order: one seed at a time (P70)
+    run_ids = set()
+    lora_ids = {run_dir_for(resolve_config(load_config(p))).name for p in main_dir.glob("r*.yaml")}
+    for seed, path in enumerate(paths):
+        cfg = resolve_config(load_config(path))
+        t = cfg["training"]
+        assert run_prefix(cfg).startswith("o7bsft_full_") and cfg["scope"] == "paper"
+        assert cfg["model"]["name"] == "allenai/OLMo-2-1124-7B-SFT" and cfg["treatment"]["type"] == "full"
+        assert path.stem == f"full_s{seed}" and t["seed"] == seed
+        assert t["learning_rate"] == 1e-6                                  # P71
+        assert t["stop_fraction"] == 1.0 and t["n_checkpoints"] == 6 and t["n_early_checkpoints"] == 3
+        assert t["beta"] == 0.1
+        assert t["fsdp_gpus"] == 4 and t["save_resume_state"] is False     # P59
+        assert t["per_device_batch_size"] == 2                             # P69
+        assert t["effective_batch_size"] // (t["per_device_batch_size"] * t["fsdp_gpus"]) == 4
+        assert planned_steps(626, t["n_checkpoints"], 1.0, t["n_early_checkpoints"])[0] == [
+            13, 26, 52, 104, 209, 313, 417, 522, 626]                      # D31: the primary test uses these (P65)
+        assert t["extra_checkpoints"] == [39, 65, 78, 91]                  # P65: same schedule as the 7B LoRA runs
+        assert planned_steps(626, t["n_checkpoints"], 1.0, t["n_early_checkpoints"], t["extra_checkpoints"])[0] == [
+            13, 26, 39, 52, 65, 78, 91, 104, 209, 313, 417, 522, 626]
+        run_ids.add(run_dir_for(cfg).name)
+    assert len(run_ids) == 3 and not run_ids & lora_ids

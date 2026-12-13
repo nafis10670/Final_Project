@@ -1,0 +1,16 @@
+# Paper scope, OLMo-2-7B-SFT main-sweep full fine-tuning run (docs/decisions_paper.md P71: learning rate 1e-6 by the
+# D29 rule, interior of the P70 grid). Full length: 626 steps; the 9 standard checkpoints (D31) plus 39, 65, 78, 91
+# (P65: dense early band, used only in a labelled 7B robustness check; the primary test uses the standard 9), as for
+# the 7B LoRA runs. FSDP over the 4 GPUs of GPU52 without resume state (P59), per-device batch 2 (P69; gradient
+# accumulation 4, effective batch 32). Train with slurm/paper_train_fsdp.sbatch, then evaluate with
+# slurm/paper_train_eval.sbatch; checkpoints go to /CSSAI/nafisazad/lora-div (P70), one seed at a time.
+base: ../o7bsft_base.yaml
+treatment:
+  type: full
+training:
+  learning_rate: 1.0e-6
+  seed: 1
+  extra_checkpoints: [39, 65, 78, 91]   # P65
+  per_device_batch_size: 2
+  fsdp_gpus: 4
+  save_resume_state: false
