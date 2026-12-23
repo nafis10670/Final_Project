@@ -1,11 +1,15 @@
 """Tests for matched-KL interpolation, the bootstrap comparison, the verdict, and the delta guard (synthetic data)."""
 
+import json
 import math
 
 import numpy as np
+import pandas as pd
 import pytest
+import yaml
 
-from loradiv.analysis.matched_kl import (arm_curve, check_arm_label, compare, interpolate_first_crossing,
+from loradiv.analysis.matched_kl import (METRICS, arm_curve, check_arm_label, checkpoint_steps, compare,
+                                         interpolate_first_crossing, load_run, report_markdown, run_analysis,
                                          shared_grid, verdict)
 
 
@@ -111,3 +115,79 @@ def test_arm_labels_check_rank_placement_and_beta():
                        ("full_b0.1", {"treatment": {"type": "full"}, "training": {"beta": 0.5}})]:
         with pytest.raises(SystemExit):
             check_arm_label(label, cfg, 0.015)
+
+
+STANDARD = [13, 26, 52, 104, 209, 313, 417, 522, 626]
+DENSE = [13, 26, 39, 52, 65, 78, 91, 104, 209, 313, 417, 522, 626]
+
+
+def write_run(folder, save_steps, extra=None, n_prompts=5):
+    """A run directory whose every metric equals its checkpoint step, so a loaded row shows which step it is."""
+    training = {"n_checkpoints": 6, "n_early_checkpoints": 3, "stop_fraction": 1.0}
+    if extra is not None:
+        training["extra_checkpoints"] = extra
+    folder.mkdir()
+    (folder / "config.yaml").write_text(yaml.safe_dump({"training": training, "treatment": {"type": "full"}}))
+    (folder / "planned_steps.json").write_text(json.dumps({"max_steps": 626, "save_steps": save_steps}))
+    for step in save_steps:
+        (folder / "eval" / f"step_{step}").mkdir(parents=True)
+        prompt_table(step, n_prompts).to_parquet(folder / "eval" / f"step_{step}" / "metrics_per_prompt.parquet")
+    return folder
+
+
+def prompt_table(value, n_prompts=5):
+    columns = {c: float(value) for c in ["kl", "win_rate"] + METRICS}
+    return pd.DataFrame({"prompt_id": [f"p{i}" for i in range(n_prompts)], **columns})
+
+
+def test_checkpoints_default_to_the_standard_nine(tmp_path):
+    dense = write_run(tmp_path / "dense", DENSE, extra=[39, 65, 78, 91])
+    assert checkpoint_steps(dense) == STANDARD                      # P65: the primary test
+    assert checkpoint_steps(dense, "all") == DENSE
+    plain = write_run(tmp_path / "plain", STANDARD)                 # earlier runs have no extra_checkpoints key
+    assert checkpoint_steps(plain) == checkpoint_steps(plain, "all") == STANDARD
+    with pytest.raises(ValueError):
+        checkpoint_steps(dense, "every")
+
+
+def test_an_extra_step_that_is_also_standard_is_kept(tmp_path):
+    run = write_run(tmp_path / "overlap", sorted(set(STANDARD) | {39}), extra=[39, 52])
+    assert checkpoint_steps(run) == STANDARD
+
+
+def test_a_missing_standard_checkpoint_is_an_error(tmp_path):
+    run = write_run(tmp_path / "missing", [s for s in DENSE if s != 104], extra=[39, 65, 78, 91])
+    with pytest.raises(ValueError, match="104"):
+        checkpoint_steps(run)
+
+
+def test_load_run_reads_only_the_chosen_steps(tmp_path):
+    run = write_run(tmp_path / "dense", DENSE, extra=[39, 65, 78, 91])
+    ref = prompt_table(0).set_index("prompt_id")
+    for choice, steps in ((None, STANDARD), ("all", DENSE)):
+        loaded = load_run(run, ref) if choice is None else load_run(run, ref, checkpoints=choice)
+        assert loaded["steps"] == [0] + steps
+        assert list(loaded["kl"].mean(axis=1)) == [0] + steps       # the rows really come from those checkpoints
+
+
+def test_all_checkpoints_verdict_is_labelled_robustness(tmp_path):
+    for name in ("a", "b"):
+        write_run(tmp_path / name, DENSE, extra=[39, 65, 78, 91])
+    (tmp_path / "ref").mkdir()
+    prompt_table(0).to_parquet(tmp_path / "ref" / "metrics_per_prompt.parquet")
+    (tmp_path / "arms.txt").write_text("full a\nfull_b0.1 b\n")
+    for name in ("a", "b"):                                          # check_arm_label reads beta
+        cfg = yaml.safe_load((tmp_path / name / "config.yaml").read_text())
+        cfg["training"]["beta"] = 0.1
+        (tmp_path / name / "config.yaml").write_text(yaml.safe_dump(cfg))
+    settings = {"delta": 0.02, "reference_arm": "full", "primary_metric": "cosine_distance_v1", "grid_points": 5,
+                "bootstrap": {"n_resamples": 20, "seed": 0}, "interval_level": 0.9, "prompt_resampling": "shared"}
+    primary = {}
+    for choice in ("standard", "all"):
+        summary, _, curves = run_analysis(tmp_path, tmp_path / "arms.txt", tmp_path / "ref", settings | {"checkpoints": choice})
+        row = summary[(summary["axis"] == "kl") & (summary["metric"] == "cosine_distance_v1")].iloc[0]
+        primary[choice] = row["verdict"]
+        assert sorted(set(curves["step"])) == [0] + (STANDARD if choice == "standard" else DENSE)
+        assert ("Robustness check" in report_markdown(summary, settings | {"checkpoints": choice})) == (choice == "all")
+    assert primary["standard"] == "H0 supported (equivalent)"
+    assert primary["all"] == "robustness, all checkpoints: H0 supported (equivalent)"

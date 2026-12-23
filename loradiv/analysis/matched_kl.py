@@ -9,9 +9,13 @@ Command line (needs NumPy, pandas, PyYAML, and matplotlib for the figures):
 (full fine-tuning), or by --reference-arm, is the reference; every other arm is compared with it. While `delta` is null in the
 analysis config, the script refuses to load any LoRA run (Section 5.5: delta is fixed before the results).
 
+--checkpoints standard (the default) uses only the standard checkpoints of each run (D31). Runs with extra
+checkpoints (training.extra_checkpoints, the 7B runs, P65) also allow --checkpoints all: a robustness check of the
+interpolation, labelled as such in the outputs, never the primary verdict. For every other run the two are the same.
+
 Method, for one metric, one x-axis (KL or win rate), and one comparison (an arm against the reference):
   1. Each run's curve is its points (mean x, mean metric over prompts) at step 0 (the reference
-     evaluation) and at every planned checkpoint, in step order.
+     evaluation) and at every standard checkpoint (or every saved one, with --checkpoints all), in step order.
   2. The grid has `grid_points` values from the step-0 x value to the comparison's shared reach: the
      smallest largest-x over the runs of both arms. Nothing beyond it is used: no extrapolation.
   3. Each run's curve is interpolated linearly onto the grid between consecutive checkpoints. Where the
@@ -39,6 +43,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from loradiv.train import planned_steps
 from loradiv.utils import atomic_write_text
 
 METRICS = ["cosine_distance_v1", "vendi_v1", "ead_v1", "distinct1_v1", "distinct2_v1"]
@@ -158,20 +163,43 @@ def check_arm_label(arm, cfg, delta):
         raise SystemExit(f"arm {arm!r} does not match LoRA rank {t['lora']['r']} on {modules}")
 
 
-def load_run(run_dir, ref, columns=None):
-    """Per-prompt (n_steps, n_prompts) arrays of `columns` (default: the axes and metrics), step 0 (the reference) first."""
-    columns = list(AXES) + METRICS if columns is None else columns
+def checkpoint_steps(run_dir, checkpoints="standard"):
+    """The checkpoint steps of a run that an analysis uses (P65).
+
+    "all": every saved checkpoint. "standard": the saved checkpoints without training.extra_checkpoints. The
+    standard plan is recomputed from the run's config, so an extra step that is also a standard step is kept.
+    """
+    if checkpoints not in ("standard", "all"):
+        raise ValueError(f"checkpoints must be 'standard' or 'all', not {checkpoints!r}")
+    run_dir = Path(run_dir)
     plan = json.loads((run_dir / "planned_steps.json").read_text())
+    if checkpoints == "all":
+        return plan["save_steps"]
+    t = yaml.safe_load((run_dir / "config.yaml").read_text())["training"]
+    if not t.get("extra_checkpoints"):
+        return plan["save_steps"]
+    standard, _, _ = planned_steps(plan["max_steps"], t["n_checkpoints"], t["stop_fraction"], t["n_early_checkpoints"])
+    missing = set(standard) - set(plan["save_steps"])
+    if missing:
+        raise ValueError(f"{run_dir.name}: standard checkpoints {sorted(missing)} were not saved")
+    return standard
+
+
+def load_run(run_dir, ref, columns=None, checkpoints="standard"):
+    """Per-prompt (n_steps, n_prompts) arrays of `columns` (default: the axes and metrics), step 0 (the reference)
+    first, then the steps chosen by `checkpoints` (see checkpoint_steps)."""
+    columns = list(AXES) + METRICS if columns is None else columns
+    steps = checkpoint_steps(run_dir, checkpoints)
     frames = [ref] + [pd.read_parquet(run_dir / "eval" / f"step_{s}" / "metrics_per_prompt.parquet")
-                      .set_index("prompt_id").sort_index() for s in plan["save_steps"]]
+                      .set_index("prompt_id").sort_index() for s in steps]
     for f in frames[1:]:
         assert list(f.index) == list(ref.index), f"{run_dir.name}: prompt set differs from step 0"
     run = {c: np.stack([f[c].to_numpy(dtype=float) for f in frames]) for c in columns}
-    run["steps"] = [0] + plan["save_steps"]
+    run["steps"] = [0] + steps
     return run
 
 
-def load_all(runs_dir, arms_file, reference_eval_dir, delta):
+def load_all(runs_dir, arms_file, reference_eval_dir, delta, checkpoints="standard"):
     """{arm: [run arrays]} and a long table of each run's checkpoint means (step 0 included)."""
     ref = pd.read_parquet(Path(reference_eval_dir) / "metrics_per_prompt.parquet").set_index("prompt_id").sort_index()
     pairs = read_arms(arms_file)
@@ -179,7 +207,7 @@ def load_all(runs_dir, arms_file, reference_eval_dir, delta):
         check_arm_label(arm, yaml.safe_load((Path(runs_dir) / run_id / "config.yaml").read_text()), delta)
     by_arm, rows = {}, []
     for arm, run_id in pairs:
-        run = load_run(Path(runs_dir) / run_id, ref)
+        run = load_run(Path(runs_dir) / run_id, ref, checkpoints=checkpoints)
         by_arm.setdefault(arm, []).append(run)
         for k, step in enumerate(run["steps"]):
             rows.append({"arm": arm, "run_id": run_id, "step": step,
@@ -237,13 +265,15 @@ def plot_axis(run_curves, diff_curves, reference, axis, metric, delta, out_dir):
 
 
 def report_markdown(summary, settings):
-    lines = ["# Matched-KL and matched-reward comparison", "",
-             f"Primary metric: {settings['primary_metric']}; delta = {settings['delta']}; "
-             f"interval level {settings['interval_level']}; {settings['bootstrap']['n_resamples']} hierarchical "
-             f"bootstrap resamples (seed {settings['bootstrap']['seed']}, prompts drawn "
-             f"{settings['prompt_resampling']}); {settings['grid_points']} grid points.", "",
-             "| Axis | Metric | Arm | D | SE | Interval | Grid | Partial resamples | Verdict |",
-             "|---|---|---|---|---|---|---|---|---|"]
+    lines = ["# Matched-KL and matched-reward comparison", ""]
+    if settings.get("checkpoints", "standard") == "all":
+        lines += ["**Robustness check: every saved checkpoint, extra ones included (P65). Not the primary verdict.**", ""]
+    lines += [f"Primary metric: {settings['primary_metric']}; delta = {settings['delta']}; "
+              f"interval level {settings['interval_level']}; {settings['bootstrap']['n_resamples']} hierarchical "
+              f"bootstrap resamples (seed {settings['bootstrap']['seed']}, prompts drawn "
+              f"{settings['prompt_resampling']}); {settings['grid_points']} grid points.", "",
+              "| Axis | Metric | Arm | D | SE | Interval | Grid | Partial resamples | Verdict |",
+              "|---|---|---|---|---|---|---|---|---|"]
     for _, r in summary.iterrows():
         lines.append(f"| {r['axis']} | {r['metric']} | {r['arm']} | {r['D']:+.4f} | {r['se']:.4f} | "
                      f"[{r['lo']:+.4f}, {r['hi']:+.4f}] | {r['grid_min']:.2f} to {r['grid_max']:.2f} | "
@@ -253,7 +283,9 @@ def report_markdown(summary, settings):
 
 def run_analysis(runs_dir, arms_file, reference_eval_dir, settings):
     delta = settings["delta"]
-    by_arm, run_curves = load_all(runs_dir, arms_file, reference_eval_dir, delta)
+    checkpoints = settings.get("checkpoints", "standard")
+    label = "robustness, all checkpoints: " if checkpoints == "all" else ""   # P65: never the primary verdict
+    by_arm, run_curves = load_all(runs_dir, arms_file, reference_eval_dir, delta, checkpoints)
     reference = settings["reference_arm"]
     rows, curves = [], []
     for axis in AXES:
@@ -264,7 +296,7 @@ def run_analysis(runs_dir, arms_file, reference_eval_dir, settings):
                                settings["interval_level"], settings["prompt_resampling"])
                 primary = axis == "kl" and metric == settings["primary_metric"]
                 s.update(arm=arm, n_seeds=len(by_arm[arm]),
-                         verdict=(verdict(s["lo"], s["hi"], delta) if primary and delta is not None
+                         verdict=(label + verdict(s["lo"], s["hi"], delta) if primary and delta is not None
                                   else "primary, delta not set" if primary else "exploratory"))
                 rows.append(s)
                 curves.append(c.assign(axis=axis, metric=metric, arm=arm))
@@ -278,6 +310,8 @@ def main():
     parser.add_argument("--reference-eval-dir", required=True)
     parser.add_argument("--analysis-config", default="configs/analysis.yaml")
     parser.add_argument("--reference-arm", help="arm to compare against (default: reference_arm in the config)")
+    parser.add_argument("--checkpoints", choices=["standard", "all"], default="standard",
+                        help="standard: the primary test (default); all: robustness check with extra checkpoints (P65)")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     out = Path(args.out)
@@ -286,6 +320,7 @@ def main():
     settings = yaml.safe_load(Path(args.analysis_config).read_text())
     if args.reference_arm:
         settings["reference_arm"] = args.reference_arm
+    settings["checkpoints"] = args.checkpoints   # only the command line sets this, so the config cannot change it unseen
     summary, diff_curves, run_curves = run_analysis(args.runs_dir, args.arms, args.reference_eval_dir, settings)
     out.mkdir(parents=True)
     summary.to_csv(out / "summary.csv", index=False)
@@ -297,7 +332,9 @@ def main():
     (out / "inputs.txt").write_text(f"runs_dir: {args.runs_dir}\narms: {args.arms}\n"
                                     f"reference_arm: {settings['reference_arm']}\n"
                                     f"reference_eval_dir: {args.reference_eval_dir}\n"
-                                    f"analysis_config: {args.analysis_config}\n\n" + Path(args.arms).read_text())
+                                    f"analysis_config: {args.analysis_config}\n"
+                                    f"checkpoints: {args.checkpoints} "
+                                    f"(steps used: {sorted({int(s) for s in run_curves['step']})})\n\n" + Path(args.arms).read_text())
     atomic_write_text(out / "report.md", report_markdown(summary, settings))
     print(report_markdown(summary, settings))
 
