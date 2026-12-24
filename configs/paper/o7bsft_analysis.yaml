@@ -16,7 +16,9 @@ candidate_scores:           # mean step-0 to final drop / hierarchical bootstrap
 delta: 0.0180               # Nafis, 2026-12-23 (P75)
 interval_level: 0.90        # two one-sided tests at alpha = 0.05 (D38)
 
-# delta_v2 (cosine_distance_v2 robustness margin, P36, P53) is added here before any LoRA _v2 value is read.
+# Margin for the cosine_distance_v2 robustness test (P36, P53): 20% of the full fine-tuning v2 drop (0.0899),
+# the D38 rule (analysis/2026-12-23_paper_o7bsft_v2_margin/). Prompts with >= 4 clean samples everywhere (P45).
+delta_v2: 0.0180            # Nafis, 2026-12-24 (P76)
 
 # Matched-KL and matched-reward curves (D33). The primary test uses the 9 standard checkpoints (P65, P74).
 reference_arm: full

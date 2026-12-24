@@ -1,0 +1,17 @@
+# Arms and run IDs of the OLMo-2-7B-SFT main sweep, for loradiv.analysis.matched_kl ("<arm> <run_id>").
+# Generated from configs/paper/o7bsft_main/ with loradiv.train.run_dir_for.
+full o7bsft_full_b0.1_s0_b85f26
+full o7bsft_full_b0.1_s1_b5ae4c
+full o7bsft_full_b0.1_s2_87c916
+r1 o7bsft_r1_b0.1_s0_8af7f9
+r1 o7bsft_r1_b0.1_s1_f5aba0
+r1 o7bsft_r1_b0.1_s2_0fff60
+r4 o7bsft_r4_b0.1_s0_ba3e5b
+r4 o7bsft_r4_b0.1_s1_ae455f
+r4 o7bsft_r4_b0.1_s2_cc8eeb
+r16 o7bsft_r16_b0.1_s0_cddccc
+r16 o7bsft_r16_b0.1_s1_8412ce
+r16 o7bsft_r16_b0.1_s2_477f5a
+r64 o7bsft_r64_b0.1_s0_216e9f
+r64 o7bsft_r64_b0.1_s1_28d200
+r64 o7bsft_r64_b0.1_s2_0ee9f9
